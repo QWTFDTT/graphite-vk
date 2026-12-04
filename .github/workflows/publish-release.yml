@@ -1,0 +1,54 @@
+name: Publish verified signed APKs
+on:
+  push:
+    branches: [main]
+    paths: [release-manifest.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch verified release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/aminmagamed738-cloud/graphite-vk.git project
+          cd project
+          python3 - <<'PY'
+          import json,urllib.request,urllib.parse,hashlib,pathlib,subprocess,os,re
+          m=json.load(open('release-manifest.json'))
+          assert re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?',m['tag'])
+          out=pathlib.Path('release-assets');out.mkdir(exist_ok=True)
+          roots=list(pathlib.Path(os.environ.get('ANDROID_HOME','/usr/local/lib/android/sdk')).glob('build-tools/*/apksigner'))
+          assert roots,'Android apksigner not found on runner'
+          signer=str(sorted(roots)[-1])
+          checks=[]
+          for a in m['artifacts']:
+              u=urllib.parse.urlparse(a['url'])
+              assert u.scheme=='https' and u.hostname.endswith('.trycloudflare.com')
+              assert re.fullmatch(r'Graphite-[A-Za-z0-9._-]+\.apk',a['name'])
+              dest=out/a['name']
+              with urllib.request.urlopen(a['url'],timeout=90) as src,open(dest,'wb') as dst:
+                  total=0
+                  while b:=src.read(1024*1024):
+                      total+=len(b);assert total<200*1024*1024;dst.write(b)
+              digest=hashlib.sha256(dest.read_bytes()).hexdigest();assert digest==a['sha256']
+              report=subprocess.check_output([signer,'verify','--verbose','--print-certs',str(dest)],text=True)
+              cert=re.search(r'Signer #1 certificate SHA-256 digest: (\w+)',report).group(1)
+              assert cert.lower()==m['certificate_sha256'].lower()
+              checks.append(digest+'  '+a['name'])
+          (out/'SHA256SUMS.txt').write_text('\n'.join(checks)+'\n')
+          subprocess.run(['gh','release','view',m['tag']],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          result=subprocess.run(['gh','release','view',m['tag']],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          if result.returncode:
+              subprocess.run(['gh','release','create',m['tag'],'--target','main','--title',m['title'],'--notes-file','RELEASE-NOTES.md'],check=True)
+          subprocess.run(['gh','release','upload',m['tag'],*[str(p) for p in out.iterdir()],'--clobber'],check=True)
+          PY

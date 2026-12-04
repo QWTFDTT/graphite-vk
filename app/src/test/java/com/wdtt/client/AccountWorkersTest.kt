@@ -5,16 +5,16 @@ import org.junit.Test
 
 class AccountWorkersTest {
     @Test
-    fun defaultIsEightPerLink() {
-        assertEquals(8, SettingsStore.VK_ACCOUNT_DEFAULT_WORKERS_PER_HASH)
+    fun defaultIsFourPerLink() {
+        assertEquals(4, SettingsStore.VK_ACCOUNT_DEFAULT_WORKERS_PER_HASH)
         assertEquals(40, SettingsStore.accountWorkers(5, 8))
     }
 
     @Test
     fun perLinkIsClampedToOneToTen() {
         assertEquals(10, SettingsStore.clampAccountWorkersPerHash(15))
-        assertEquals(8, SettingsStore.clampAccountWorkersPerHash(0))
-        assertEquals(8, SettingsStore.clampAccountWorkersPerHash(-3))
+        assertEquals(4, SettingsStore.clampAccountWorkersPerHash(0))
+        assertEquals(4, SettingsStore.clampAccountWorkersPerHash(-3))
         assertEquals(1, SettingsStore.clampAccountWorkersPerHash(1))
         assertEquals(10, SettingsStore.clampAccountWorkersPerHash(10))
     }
