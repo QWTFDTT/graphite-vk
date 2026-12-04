@@ -9,7 +9,13 @@ def tap(label):
  for direction in [0,1,-1,-1,1]:
   if direction:
    adb('shell','input','swipe','540',str(1500 if direction>0 else 600),'540',str(600 if direction>0 else 1500),'250');time.sleep(.5)
-  for n in tree().iter('node'):
+  root=tree()
+  if label not in ('Позже','Открыть') and any(n.get('text')=='Доступно обновление' for n in root.iter('node')):
+   for n in root.iter('node'):
+    if n.get('text')=='Позже':
+     a=list(map(int,re.findall(r'\d+',n.get('bounds',''))));adb('shell','input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2));time.sleep(1);break
+   root=tree()
+  for n in root.iter('node'):
    if label in (n.get('text'),n.get('content-desc')):
     a=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
     if len(a)!=4 or a[2]<=a[0] or a[3]<=a[1]:continue
