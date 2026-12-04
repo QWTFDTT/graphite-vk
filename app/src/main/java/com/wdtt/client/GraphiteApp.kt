@@ -224,7 +224,6 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                             commandMutex.withLock {
                                 if(running||connecting||reconnecting) TunnelControl.stop(ctx)
                                 else {
-                                    if(cfg.role.value=="user"&&cfg.subscription.value.isNotBlank())GraphiteSubscriptions.import(ctx,cfg.subscription.value).getOrThrow()
                                     VkAccountSetup.enableAndLogin(ctx).getOrThrow()
                                     GraphiteCallPool.ensure(ctx).getOrThrow()
                                     loggedIn=VkAuthWebViewManager.hasVkSessionCookie()
@@ -429,20 +428,20 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
                 checking=true
                 scope.launch {
                     try {
-                        val release=fetchLatestReleaseInfo(BuildConfig.VERSION_NAME)
+                        val release=fetchLatestReleaseInfo(BuildConfig.VERSION_NAME,includePrerelease=true)
                         if(release==null)updateState="Не удалось проверить обновления"
                         else if(!isNewerVersion(BuildConfig.VERSION_NAME,release.versionTag))updateState="Установлена последняя версия"
-                        else if(release.downloadUrl==null)updateState="Релиз пока без APK"
+                        else if(release.downloadUrl==null)updateState="Файл обновления ещё не опубликован"
                         else downloadUpdate(ctx,release.downloadUrl,release.versionTag).collect { state ->
                             when(state) {
                                 is DownloadState.Downloading -> updateState="Загрузка ${(state.progress*100).toInt()}%"
-                                is DownloadState.Finished -> {updateState="Готово к установке";installApk(ctx,state.file)}
-                                is DownloadState.Error -> updateState="Не удалось скачать обновление"
+                                is DownloadState.Finished -> {updateState=if(installApk(ctx,state.file))"Подтвердите установку в Android" else "Разрешите установку для Graphite и вернитесь в приложение"}
+                                is DownloadState.Error -> updateState="Ошибка обновления: ${state.message}"
                                 else -> Unit
                             }
                         }
                     } catch(e:CancellationException){throw e}
-                    catch(e:Exception){updateState="Не удалось проверить обновление"}
+                    catch(e:Exception){updateState=e.message?:"Не удалось проверить обновление"}
                     finally{checking=false}
                 }
             },modifier=Modifier.fillMaxWidth().padding(top=12.dp)) {Icon(Icons.Outlined.SystemUpdate,null);Spacer(Modifier.width(8.dp));Text(if(checking)"Проверка…" else "Обновить")}

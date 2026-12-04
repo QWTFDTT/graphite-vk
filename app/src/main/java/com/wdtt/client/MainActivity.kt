@@ -159,6 +159,11 @@ class MainActivity : ComponentActivity() {
         prepareVpnThen { TunnelControl.startFromSavedSettings(applicationContext) }
     }
 
+    override fun onResume() {
+        super.onResume()
+        GraphiteUpdateInstaller.resumeIfAllowed(this)
+    }
+
     override fun onStart() {
         super.onStart()
         activeActivities++

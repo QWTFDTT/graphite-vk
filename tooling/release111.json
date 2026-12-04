@@ -1,0 +1,32 @@
+{
+  "tag": "v1.1.1",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "artifacts": [
+    {
+      "name": "Graphite-1.1.1-arm64-v8a.apk",
+      "sha256": "4d12b2bf9258eaec45dbbf7309babf6b0a641f07886a7db298109e2ff09a636c",
+      "bytes": 29296045
+    },
+    {
+      "name": "Graphite-1.1.1-armeabi-v7a.apk",
+      "sha256": "94f0db4379569afe2714bb3f579092695722ef644461934e7cafe3bdead68f99",
+      "bytes": 29857541
+    },
+    {
+      "name": "Graphite-1.1.1-universal.apk",
+      "sha256": "c3614f5109ab189ce5eb4abbff65528800f9b4a9ef287e667ed6d06189d42009",
+      "bytes": 45786282
+    },
+    {
+      "name": "Graphite-1.1.1-x86_64.apk",
+      "sha256": "21a921ad3867578fd15e0bed5d2d657902d80d6a8bc44cfcf553f5c7c4d5a33d",
+      "bytes": 30009020
+    }
+  ],
+  "unit_tests": {
+    "tests": 36,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

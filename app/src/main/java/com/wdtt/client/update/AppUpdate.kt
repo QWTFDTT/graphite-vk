@@ -61,27 +61,13 @@ suspend fun fetchLatestReleaseInfo(
     localVersion: String? = null,
     includePrerelease: Boolean = false,
 ): AppReleaseInfo? = withContext(Dispatchers.IO) {
-    // Сначала API — там есть assets/.apk. Веб-редирект раньше брался первым и
-    // возвращал версию без downloadUrl → в UI всегда «В браузере».
-    var latestRelease = fetchReleaseFromLatestEndpoint(includePrerelease)
-        ?: fetchLatestReleaseFromList(includePrerelease)
-        ?: fetchReleaseFromLatestWebRedirect(includePrerelease)
-
-    if (latestRelease != null &&
-        latestRelease.source == RemoteVersionSource.Release &&
-        latestRelease.downloadUrl.isNullOrBlank()
-    ) {
-        latestRelease = enrichReleaseWithAssets(latestRelease) ?: latestRelease
+    fetchLatestReleaseFromList(includePrerelease)?.let { return@withContext it }
+    fetchReleaseFromLatestEndpoint(includePrerelease)?.let { info ->
+        chooseInstallableGraphiteRelease(listOf(info),includePrerelease)?.let { return@withContext it }
     }
-
-    val latestTag = if (includePrerelease) null else fetchLatestTagFromList()
-
-    when {
-        latestRelease == null -> latestTag
-        latestTag == null -> latestRelease
-        isNewerVersion(latestRelease.versionTag, latestTag.versionTag, includePrerelease) -> latestTag
-        else -> latestRelease
-    }
+    val web=fetchReleaseFromLatestWebRedirect(includePrerelease) ?: return@withContext null
+    val enriched=enrichReleaseWithAssets(web) ?: return@withContext null
+    chooseInstallableGraphiteRelease(listOf(enriched),includePrerelease)
 }
 
 fun isNewerVersion(local: String, remote: String, includePrerelease: Boolean = false): Boolean {
@@ -144,44 +130,13 @@ private fun fetchLatestReleaseFromList(includePrerelease: Boolean): AppReleaseIn
         return null
     }
 
-    var bestRelease: AppReleaseInfo? = null
-    for (i in 0 until releases.length()) {
-        val json = releases.optJSONObject(i) ?: continue
-        if (json.optBoolean("draft")) continue
-        if (!includePrerelease && json.optBoolean("prerelease")) continue
-        val release = json.toAppReleaseInfo() ?: continue
-        if (bestRelease == null || isNewerVersion(bestRelease.versionTag, release.versionTag, includePrerelease)) {
-            bestRelease = release
-        }
+    val candidates=mutableListOf<AppReleaseInfo>()
+    for(i in 0 until releases.length()) {
+        val json=releases.optJSONObject(i)?:continue
+        if(json.optBoolean("draft"))continue
+        json.toAppReleaseInfo()?.let{candidates.add(it)}
     }
-    return bestRelease
-}
-
-private fun fetchLatestTagFromList(): AppReleaseInfo? {
-    val response = fetchGitHubApi(GITHUB_TAGS_URL) ?: return null
-    val tags = try {
-        JSONArray(response)
-    } catch (e: Exception) {
-        Log.w(UPDATE_LOG_TAG, "[WARN] Update check: failed to parse tags list", e)
-        return null
-    }
-
-    var bestTag: AppReleaseInfo? = null
-    for (i in 0 until tags.length()) {
-        val json = tags.optJSONObject(i) ?: continue
-        val tagName = normalizeVersionTag(json.optString("name"))
-        if (tagName.isBlank()) continue
-        val tag = AppReleaseInfo(
-            versionTag = tagName,
-            releaseUrl = "$GITHUB_TAG_TREE_URL_PREFIX$tagName",
-            source = RemoteVersionSource.Tag,
-            downloadUrl = null
-        )
-        if (bestTag == null || isNewerVersion(bestTag.versionTag, tag.versionTag)) {
-            bestTag = tag
-        }
-    }
-    return bestTag
+    return chooseInstallableGraphiteRelease(candidates,includePrerelease)
 }
 
 private fun fetchReleaseFromLatestEndpoint(includePrerelease: Boolean): AppReleaseInfo? {
@@ -399,7 +354,7 @@ fun downloadUpdate(context: Context, downloadUrl: String, versionTag: String): F
         
         val apkFile = File(updatesDir, "Graphite_${versionTag.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk")
         
-        require(downloadUrl.startsWith("https://github.com/aminmagamed738-cloud/graphite-vk/releases/download/")) { "Недоверенный источник обновления" }
+        require(isTrustedGraphiteApkUrl(downloadUrl)) { "Недоверенный источник обновления" }
         conn = URL(downloadUrl).openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
         conn.connectTimeout = 15_000
@@ -432,6 +387,7 @@ fun downloadUpdate(context: Context, downloadUrl: String, versionTag: String): F
                     }
                     output.write(buffer, 0, bytesRead)
                     downloadedBytes += bytesRead
+                    require(downloadedBytes<=200L*1024L*1024L){"Файл обновления слишком большой"}
                     
                     val now = System.currentTimeMillis()
                     if (totalBytes > 0 && now - lastEmitTime > 100) {
@@ -453,16 +409,4 @@ fun downloadUpdate(context: Context, downloadUrl: String, versionTag: String): F
     }
 }.flowOn(Dispatchers.IO)
 
-fun installApk(context: Context, apkFile: File) {
-    try {
-        GraphiteUpdateSecurity.requireTrustedApk(context, apkFile)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
-        }
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        Log.e(UPDATE_LOG_TAG, "Failed to install APK", e)
-    }
-}
+fun installApk(context: Context, apkFile: File):Boolean = GraphiteUpdateInstaller.begin(context,apkFile)
