@@ -111,6 +111,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    fun cancelPendingVpnStart() { pendingAfterVpnGranted=null }
+
     fun prepareVpnThen(onGranted: () -> Unit) {
         val vpnIntent = android.net.VpnService.prepare(this)
         if (vpnIntent != null) {

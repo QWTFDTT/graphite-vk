@@ -1,0 +1,30 @@
+Verifying Graphite-1.1.2-arm64-v8a.apk
+Downloaded 29318841 expected 29318841
+SHA256 58c947c989e9bc9a25056fb9c1ce213e36611ab3e8a8b663a0056b38dcb73449
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::loadLibrary has been called by org.conscrypt.NativeLibraryUtil in an unnamed module (file:/usr/local/lib/android/sdk/build-tools/37.0.0/lib/apksigner.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V3.0 Signer: certificate DN: CN=Graphite Android, O=Graphite
+V3.0 Signer: certificate SHA-256 digest: 4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c
+V3.0 Signer: certificate SHA-1 digest: bfea3138838fb0cf58b09f77b4711e23becdf821
+V3.0 Signer: certificate MD5 digest: cb5ab8ea74dd18ce0e28d5d027b3c0c5
+V3.0 Signer: key algorithm: RSA
+V3.0 Signer: key size (bits): 4096
+V3.0 Signer: public key SHA-256 digest: ed3da2d46a46fbaf510611d35330a615d3af916f64c493db6c89bbdcf1f4f4fe
+V3.0 Signer: public key SHA-1 digest: e03401f77b16f006ed7a8fd1c5b92403beae2951
+V3.0 Signer: public key MD5 digest: 30f79dbd65f9b7991a35caa80d850d5d
+
+Traceback (most recent call last):
+  File "<stdin>", line 25, in <module>
+AssertionError: Certificate mismatch

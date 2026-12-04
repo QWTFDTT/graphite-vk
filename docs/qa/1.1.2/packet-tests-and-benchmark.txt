@@ -1,0 +1,46 @@
+=== RUN   TestGraphiteReusableWrapRoundTrip
+=== RUN   TestGraphiteReusableWrapRoundTrip/audio/1
+=== RUN   TestGraphiteReusableWrapRoundTrip/audio/64
+=== RUN   TestGraphiteReusableWrapRoundTrip/audio/128
+=== RUN   TestGraphiteReusableWrapRoundTrip/audio/1100
+=== RUN   TestGraphiteReusableWrapRoundTrip/audio/1600
+=== RUN   TestGraphiteReusableWrapRoundTrip/audio/37
+=== RUN   TestGraphiteReusableWrapRoundTrip/audio/1600#01
+=== RUN   TestGraphiteReusableWrapRoundTrip/video/1
+=== RUN   TestGraphiteReusableWrapRoundTrip/video/64
+=== RUN   TestGraphiteReusableWrapRoundTrip/video/128
+=== RUN   TestGraphiteReusableWrapRoundTrip/video/1100
+=== RUN   TestGraphiteReusableWrapRoundTrip/video/1600
+=== RUN   TestGraphiteReusableWrapRoundTrip/video/37
+=== RUN   TestGraphiteReusableWrapRoundTrip/video/1600#01
+--- PASS: TestGraphiteReusableWrapRoundTrip (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/audio/1 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/audio/64 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/audio/128 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/audio/1100 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/audio/1600 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/audio/37 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/audio/1600#01 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/video/1 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/video/64 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/video/128 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/video/1100 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/video/1600 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/video/37 (0.00s)
+    --- PASS: TestGraphiteReusableWrapRoundTrip/video/1600#01 (0.00s)
+=== RUN   TestGraphiteReusableWrapGrowsAndPreservesNonceUniqueness
+--- PASS: TestGraphiteReusableWrapGrowsAndPreservesNonceUniqueness (0.02s)
+PASS
+ok  	wg-turn-client	0.027s
+goos: linux
+goarch: amd64
+pkg: wg-turn-client
+cpu: AMD Ryzen 9 9950X 16-Core Processor            
+BenchmarkGraphiteWrap/reuse=false-2         	  199065	      2536 ns/op	 433.78 MB/s	    1200 B/op	       3 allocs/op
+BenchmarkGraphiteWrap/reuse=false-2         	  200109	      2009 ns/op	 547.45 MB/s	    1200 B/op	       3 allocs/op
+BenchmarkGraphiteWrap/reuse=false-2         	  151696	      2149 ns/op	 511.95 MB/s	    1200 B/op	       3 allocs/op
+BenchmarkGraphiteWrap/reuse=true-2          	  340804	      1096 ns/op	1003.23 MB/s	      48 B/op	       2 allocs/op
+BenchmarkGraphiteWrap/reuse=true-2          	  362004	      1106 ns/op	 994.66 MB/s	      48 B/op	       2 allocs/op
+BenchmarkGraphiteWrap/reuse=true-2          	  366495	      1159 ns/op	 949.41 MB/s	      48 B/op	       2 allocs/op
+PASS
+ok  	wg-turn-client	2.663s

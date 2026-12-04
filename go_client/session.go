@@ -51,10 +51,21 @@ type obfsDirectConn struct {
 	cfg        *ObfsConfig
 	writeState *ObfsState
 	replay     replayWindow
+	readMu     sync.Mutex
+	readWire   []byte
+	writeMu    sync.Mutex
+	writeWire  []byte
 }
 
 func (c *obfsDirectConn) Read(b []byte) (int, error) {
-	wire := make([]byte, len(b)+80) // RTP-заголовок(12) + AEAD tag + padding
+	c.readMu.Lock()
+	defer c.readMu.Unlock()
+	// RFC 3550 padding count is one byte: reserve its full range, not 80 B.
+	size := len(b) + rtpHeaderLenFull + 16 + 255
+	if cap(c.readWire) < size {
+		c.readWire = make([]byte, size)
+	}
+	wire := c.readWire[:size]
 	for {
 		n, _, err := c.relay.ReadFrom(wire)
 		if err != nil {
@@ -75,10 +86,13 @@ func (c *obfsDirectConn) Read(b []byte) (int, error) {
 }
 
 func (c *obfsDirectConn) Write(b []byte) (int, error) {
-	wrapped, err := obfsWrapPacket(c.wrapKey, b, c.cfg, c.writeState)
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	wrapped, err := obfsWrapPacketInto(c.writeWire, c.wrapKey, b, c.cfg, c.writeState)
 	if err != nil {
 		return 0, err
 	}
+	c.writeWire = wrapped
 	if _, err := c.relay.WriteTo(wrapped, c.peer); err != nil {
 		return 0, err
 	}
@@ -337,6 +351,7 @@ func RunSession(
 			defer relayWg.Done()
 			defer sessCancel()
 			b := make([]byte, readBufSize)
+			var wire []byte // owned by this single writer goroutine
 			for {
 				n, _, readErr := pipeA.ReadFrom(b)
 				if readErr != nil {
@@ -345,11 +360,12 @@ func RunSession(
 				out := b[:n]
 				if useWrap {
 					if dtlsObfsCfg != nil && obfsWriteState != nil {
-						wrapped, wrapErr := obfsWrapPacket(tp.WrapKey, out, dtlsObfsCfg, obfsWriteState)
+						wrapped, wrapErr := obfsWrapPacketInto(wire, tp.WrapKey, out, dtlsObfsCfg, obfsWriteState)
 						if wrapErr != nil {
 							log.Printf("[СЕССИЯ #%d] OBFS wrap: %v", sessionID, wrapErr)
 							return
 						}
+						wire = wrapped
 						out = wrapped
 					}
 				}
@@ -796,6 +812,7 @@ func RunPing(
 		defer relayWg.Done()
 		defer sessCancel()
 		b := make([]byte, readBufSize)
+		var wire []byte // reused only after synchronous WriteTo returns
 		for {
 			n, _, err := pipeA.ReadFrom(b)
 			if err != nil {
@@ -803,10 +820,11 @@ func RunPing(
 			}
 			out := b[:n]
 			if useWrap {
-				wrapped, err := obfsWrapPacket(tp.WrapKey, out, obfsCfg, obfsWriteState)
+				wrapped, err := obfsWrapPacketInto(wire, tp.WrapKey, out, obfsCfg, obfsWriteState)
 				if err != nil {
 					return
 				}
+				wire = wrapped
 				out = wrapped
 			}
 			_, _ = relay.WriteTo(out, peer)

@@ -7,6 +7,7 @@ import android.os.Build
 object TunnelControl {
 
     fun stop(context: Context) {
+        MainActivity.currentActivity?.cancelPendingVpnStart()
         val stopIntent = Intent(context, TunnelService::class.java).apply { action = "STOP" }
         context.startService(stopIntent)
     }

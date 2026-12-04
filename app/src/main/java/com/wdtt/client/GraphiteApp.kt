@@ -227,7 +227,11 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                                     VkAccountSetup.enableAndLogin(ctx).getOrThrow()
                                     GraphiteCallPool.ensure(ctx).getOrThrow()
                                     loggedIn=VkAuthWebViewManager.hasVkSessionCookie()
-                                    MainActivity.currentActivity?.prepareVpnThen{TunnelControl.startFromSavedSettings(ctx)}
+                                    val attempt=currentCoroutineContext()[Job]
+                                    ensureActive()
+                                    MainActivity.currentActivity?.prepareVpnThen{
+                                        if(attempt?.isCancelled==false)TunnelControl.startFromSavedSettings(ctx)
+                                    }
                                 }
                                 delay(1200)
                             }
@@ -395,13 +399,6 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
     val mode by cfg.role.collectAsStateWithLifecycle()
     val interval by store.updateCheckIntervalHours.collectAsStateWithLifecycle(12)
     LaunchedEffect(Unit){workers=store.vkAccountWorkersPerHash.first().toFloat()}
-    LaunchedEffect(interval) {
-        if(interval>0) while(isActive) {
-            val release=fetchLatestReleaseInfo(BuildConfig.VERSION_NAME)
-            if(release!=null&&isNewerVersion(BuildConfig.VERSION_NAME,release.versionTag)) updateState="Доступна ${release.versionTag}"
-            delay(interval*3600000L)
-        }
-    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Настройки",style=MaterialTheme.typography.headlineLarge)
         GraphitePanel {

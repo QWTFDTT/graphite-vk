@@ -1,0 +1,84 @@
+name: Publish verified Graphite 1.1.2 candidate
+on:
+  push:
+    branches: [optimize/code-1.1.2]
+    paths: [.github/workflows/publish-optimize112.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: graphite-optimize112
+  cancel-in-progress: false
+jobs:
+  publish-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify checksums, package, version, alignment and original certificate
+        shell: bash
+        env:
+          ARTIFACT_BASE: https://gravity-mike-simple-sheets.trycloudflare.com
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          record_failure() {
+            rc=$?
+            if [ -f /tmp/verify112.log ]; then
+              tail -n 80 /tmp/verify112.log > /tmp/diagnostic112.txt
+              gh api --method PUT "repos/$GH_REPO/contents/docs/qa/1.1.2/publish-diagnostic-$GITHUB_RUN_ID.txt" -f message='Record public APK verification diagnostic' -f branch='optimize/code-1.1.2' -f content="$(base64 -w0 /tmp/diagnostic112.txt)" >/dev/null || true
+            fi
+            exit "$rc"
+          }
+          trap record_failure ERR
+          python3 -u - <<'PY' 2>&1 | tee /tmp/verify112.log
+          import os,json,pathlib,urllib.request,hashlib,subprocess,re
+          manifest=json.loads(pathlib.Path('tooling/release112.json').read_text())
+          expected='4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c'
+          assert manifest['certificate_sha256']==expected
+          assert manifest['version']=='1.1.2' and manifest['versionCode']==4 and manifest['package']=='net.graphite.vk'
+          assert manifest['jvm_tests']>=41 and manifest['jvm_failures']==0 and manifest['jvm_errors']==0
+          tools=sorted(pathlib.Path(os.environ['ANDROID_HOME']).glob('build-tools/*/apksigner'))[-1].parent
+          output=pathlib.Path('release-assets');output.mkdir()
+          assert len(manifest['artifacts'])==4
+          for item in manifest['artifacts']:
+              name=item['name'];print('Verifying',name,flush=True)
+              assert re.fullmatch(r'Graphite-1\.1\.2-(arm64-v8a|armeabi-v7a|x86_64|universal)\.apk',name)
+              assert 0<item['bytes']<100*1024*1024
+              target=output/name
+              with urllib.request.urlopen(os.environ['ARTIFACT_BASE']+'/'+name,timeout=120) as src,target.open('wb') as dst:
+                  count=0
+                  while chunk:=src.read(1024*1024):
+                      count+=len(chunk);assert count<=item['bytes'];dst.write(chunk)
+              print('Downloaded',target.stat().st_size,'expected',item['bytes'],flush=True)
+              assert target.stat().st_size==item['bytes'],'Size mismatch'
+              actual=hashlib.sha256(target.read_bytes()).hexdigest();print('SHA256',actual,flush=True)
+              assert actual==item['sha256'],'Checksum mismatch'
+              signature=subprocess.check_output([str(tools/'apksigner'),'verify','--verbose','--print-certs',str(target)],text=True)
+              print(signature,flush=True)
+              digests=re.findall(r'^.*certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$',signature,re.M)
+              assert digests and {x.lower() for x in digests}=={expected},'Certificate mismatch'
+              assert re.search(r'^Number of signers:\s*1\s*$',signature,re.M),'Unexpected signer count'
+              info=subprocess.check_output([str(tools/'aapt'),'dump','badging',str(target)],text=True)
+              print(info.splitlines()[0],flush=True)
+              assert "package: name='net.graphite.vk' versionCode='4' versionName='1.1.2'" in info,'Package/version mismatch'
+              subprocess.check_call([str(tools/'zipalign'),'-c','-P','16','4',str(target)])
+          (output/'SHA256SUMS.txt').write_text(''.join(x['sha256']+'  '+x['name']+'\n' for x in manifest['artifacts']))
+          PY
+      - name: Publish prerelease only; never replace stable or existing assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view v1.1.2 >/dev/null 2>&1; then
+            echo 'Version v1.1.2 already exists; refusing to replace signed artifacts.'
+            exit 1
+          fi
+          gh release create v1.1.2 --draft --prerelease --target "$GITHUB_SHA" --title 'Graphite 1.1.2 — оптимизация кода · предварительная' --notes-file RELEASE-NOTES-1.1.2.md
+          gh release upload v1.1.2 release-assets/*
+          gh release edit v1.1.2 --draft=false --prerelease --latest=false

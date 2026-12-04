@@ -51,3 +51,10 @@ Android-клиент WireGuard поверх **VK TURN / DTLS**, с автори�
 GPL-3.0, см. `LICENSE`. Основа: [makriq-org/qwdtt](https://github.com/makriq-org/qwdtt), точный исходный коммит `4132ae775e419b15aeb009d7f0c6c648866ac087`; исходный проект WDTT и [Ivan4537/WDTT-Plus](https://github.com/Ivan4537/WDTT-Plus). [Lite-404/lite404-vpn](https://github.com/Lite-404/lite404-vpn) изучался как ориентир маршрутизации; его Xray-маршрутизатор не встроен и не выдаётся за реализацию Graphite.
 
 Сохраняйте лицензию, указания авторства и доступ к соответствующим исходникам при распространении APK.
+
+
+## Версии
+
+[**Открыть все версии и скачать APK →**](https://github.com/aminmagamed738-cloud/graphite-vk/releases)
+
+Предварительные выпуски отмечены **Pre-release**. Проверяйте примечания к выпуску: сборка и автоматические тесты не означают проверку скорости на телефоне.
