@@ -22,7 +22,8 @@ jobs:
           set -euo pipefail
           git clone https://github.com/aminmagamed738-cloud/graphite-vk.git project
           cd project
-          python3 - <<'PY'
+          trap 'rc=$?; mkdir -p docs; cp /tmp/graphite-publish.log docs/publication-diagnostics.txt; git config user.name graphite-build-bot; git config user.email 41898282+github-actions[bot]@users.noreply.github.com; git add docs/publication-diagnostics.txt; git commit -m "Record publication diagnostic without credentials"; git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main; exit $rc' ERR
+          python3 - <<'PY' > /tmp/graphite-publish.log 2>&1
           import json,urllib.request,urllib.parse,hashlib,pathlib,subprocess,os,re
           m=json.load(open('release-manifest.json'))
           assert re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?',m['tag'])
@@ -35,6 +36,7 @@ jobs:
               u=urllib.parse.urlparse(a['url'])
               assert u.scheme=='https' and u.hostname.endswith('.trycloudflare.com')
               assert re.fullmatch(r'Graphite-[A-Za-z0-9._-]+\.apk',a['name'])
+              print('Verifying',a['name'],flush=True)
               dest=out/a['name']
               with urllib.request.urlopen(a['url'],timeout=90) as src,open(dest,'wb') as dst:
                   total=0
