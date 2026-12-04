@@ -68,7 +68,10 @@ fun MainScreen(settingsStore: SettingsStore, themeMode:String="dark", onThemeCha
 private fun GraphiteRoot(store:SettingsStore) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
-    val pager=rememberPagerState(pageCount={3})
+    val cfg=remember{GraphiteConfig.get(ctx)}
+    val mode by cfg.role.collectAsStateWithLifecycle()
+    val pager=rememberPagerState(pageCount={if(mode=="admin")4 else 3})
+    LaunchedEffect(mode){if(mode=="admin")pager.scrollToPage(3) else if(pager.currentPage>2)pager.scrollToPage(0)}
     val autoInterval by store.updateCheckIntervalHours.collectAsStateWithLifecycle(12)
     var autoUpdate by remember { mutableStateOf<AppReleaseInfo?>(null) }
     LaunchedEffect(autoInterval) {
@@ -90,7 +93,7 @@ private fun GraphiteRoot(store:SettingsStore) {
         store.saveConnectionMode(SettingsStore.CONNECTION_MODE_VPN)
         store.saveTurnHosts("")
         store.saveConnectionPipelineEnabled(true)
-        setup=store.peer.first().isBlank()
+        setup=false
     }
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -108,13 +111,15 @@ private fun GraphiteRoot(store:SettingsStore) {
                         0 -> TunnelPage(store,onSetup={setup=true})
                         1 -> RoutingPage(store)
                         2 -> SettingsPage(store,onLogs={logs=true},onSetup={setup=true})
+                        3 -> GraphiteAdminPage()
                     }
                 }
             }
-            GraphiteDock(pager.currentPage,{scope.launch{pager.animateScrollToPage(it)}},Modifier.align(Alignment.BottomCenter))
+            GraphiteDock(mode=="admin",pager.currentPage,{scope.launch{pager.animateScrollToPage(it)}},Modifier.align(Alignment.BottomCenter))
         }
     }
-    if(setup) ServerDialog(store,{setup=false})
+    if(mode.isBlank())GraphiteRoleDialog { cfg.setRole(it);if(it=="user")setup=true }
+    if(setup) {if(mode=="user")GraphiteSubscriptionDialog{setup=false} else ServerDialog(store,{setup=false})}
     if(logs) {
         androidx.compose.ui.window.Dialog(onDismissRequest={logs=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
@@ -146,30 +151,30 @@ private fun GraphiteMark(modifier:Modifier=Modifier) {
 }
 
 @Composable
-private fun GraphiteDock(page:Int,onPage:(Int)->Unit,modifier:Modifier=Modifier) {
-    val icons=listOf(Icons.Outlined.PowerSettingsNew,Icons.Outlined.AltRoute,Icons.Outlined.Tune)
-    val labels=listOf("Туннель","Маршруты","Настройки")
+private fun GraphiteDock(admin:Boolean,page:Int,onPage:(Int)->Unit,modifier:Modifier=Modifier) {
+    val icons=listOf(Icons.Outlined.PowerSettingsNew,Icons.Outlined.AltRoute,Icons.Outlined.Tune)+(if(admin)listOf(Icons.Outlined.AdminPanelSettings)else emptyList())
+    val labels=listOf("VPN","Маршруты","Настройки")+(if(admin)listOf("Админка")else emptyList())
     val position by animateFloatAsState(page.toFloat(),spring(dampingRatio=.82f,stiffness=360f),label="dock")
     BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=10.dp)
         .clip(RoundedCornerShape(32.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF2A2D34),Color(0xFF191B20))))
         .border(1.dp,Color(0xFF454951),RoundedCornerShape(32.dp))) {
-        val cell=(maxWidth-12.dp)/3
+        val cell=(maxWidth-12.dp)/labels.size
         Box(Modifier.padding(6.dp).offset(x=cell*position).width(cell).height(58.dp)
             .clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xFF4D525D),Color(0xFF30343C),Color(0xFF777C86)))))
         var dragX by remember{mutableFloatStateOf(0f)}
         val widthPx=with(LocalDensity.current){maxWidth.toPx()}
-        Row(Modifier.fillMaxWidth().padding(6.dp).pointerInput(widthPx) {
+        Row(Modifier.fillMaxWidth().padding(6.dp).pointerInput(widthPx,admin) {
             detectHorizontalDragGestures(onDragStart={dragX=it.x},onDragEnd={},onDragCancel={}) { change,delta ->
                 change.consume();dragX+=delta
-                onPage((dragX/(widthPx/3)).toInt().coerceIn(0,2))
+                onPage((dragX/(widthPx/labels.size)).toInt().coerceIn(0,labels.lastIndex))
             }
         }) {
             labels.forEachIndexed { i,label ->
                 Column(Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(26.dp)).clickable(role=Role.Tab){onPage(i)},
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                     Icon(icons[i],label,Modifier.size(22.dp),tint=if(page==i)Color.White else Color(0xFFAEB3BF))
-                    Text(label,fontSize=12.sp,color=if(page==i)Color.White else Color(0xFFAEB3BF))
+                    Text(label,fontSize=11.sp,color=if(page==i)Color.White else Color(0xFFAEB3BF))
                 }
             }
         }
@@ -187,50 +192,57 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     val peer by store.peer.collectAsStateWithLifecycle("")
     val hashes by store.vkHashes.collectAsStateWithLifecycle("")
     var busy by remember{mutableStateOf(false)}
+    var startJob by remember{mutableStateOf<Job?>(null)}
     var loginBusy by remember{mutableStateOf(false)}
     var loggedIn by remember{mutableStateOf(VkAuthWebViewManager.hasVkSessionCookie())}
     var callBusy by remember{mutableStateOf(false)}
-    val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"Подключено";else->"Готов к подключению"}
+    val cfg=remember{GraphiteConfig.get(ctx)}
+    val callLimit by cfg.calls.collectAsStateWithLifecycle()
+    val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"VPN включён";else->"VPN выключен"}
+    val stateColor=if(running)Color(0xFF9DE6C1) else if(connecting||reconnecting)Color(0xFFFFD38A) else Color(0xFFC6CBD3)
     val transition=rememberInfiniteTransition(label="silver")
     val shine by transition.animateFloat(0f,1f,infiniteRepeatable(tween(6000, easing=LinearEasing),RepeatMode.Reverse),label="sheen")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
         Spacer(Modifier.height(16.dp))
-        Text(status,style=MaterialTheme.typography.headlineMedium)
+        Text(status,style=MaterialTheme.typography.headlineMedium,color=stateColor)
         Spacer(Modifier.height(8.dp))
-        Text(if(peer.isBlank())"Добавьте сервер" else peer,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if(peer.isBlank())"Добавьте подписку или свой сервер" else peer,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(32.dp))
         Box(contentAlignment=Alignment.Center,modifier=Modifier.size(216.dp)
             .background(Brush.radialGradient(listOf(Color.White.copy(alpha=if(running).09f else .035f),Color.Transparent)),CircleShape)) {
             Canvas(Modifier.fillMaxSize()) {
-                drawCircle(Color(0xFF30333B),radius=size.minDimension*.49f,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                drawCircle(if(running)Color(0xFF64D7A2)else Color(0xFF30333B),radius=size.minDimension*.49f,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                 drawCircle(Brush.linearGradient(listOf(Color(0xFF363A43),Color(0xFFDADEE5),Color(0xFF363A43)),start=Offset(size.width*shine,0f),end=Offset(size.width,size.height)),radius=size.minDimension*.42f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
             }
-            Box(Modifier.size(156.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF464B55),Color(0xFF25282F),Color(0xFF14161B))))
-                .border(1.dp,Color(0xFF555B65),CircleShape).clickable(enabled=!busy,role=Role.Button) {
+            Box(Modifier.size(156.dp).clip(CircleShape).background(Brush.linearGradient(if(running)listOf(Color(0xFF5D8D79),Color(0xFF254A3A),Color(0xFF142B22))else listOf(Color(0xFF464B55),Color(0xFF25282F),Color(0xFF14161B))))
+                .border(1.dp,Color(0xFF555B65),CircleShape).clickable(role=Role.Button) {
+                    if(busy||running||connecting||reconnecting){startJob?.cancel();TunnelControl.stop(ctx);busy=false;return@clickable}
                     if(peer.isBlank()){onSetup();return@clickable}
                     busy=true
-                    scope.launch {
+                    startJob=scope.launch {
                         try {
                             commandMutex.withLock {
                                 if(running||connecting||reconnecting) TunnelControl.stop(ctx)
-                                else if(!VkAuthWebViewManager.hasVkSessionCookie()) {
-                                    Toast.makeText(ctx,"Подключите аккаунт VK",Toast.LENGTH_SHORT).show()
-                                } else if(store.vkHashes.first().isBlank()) {
-                                    Toast.makeText(ctx,"Создайте звонки VK",Toast.LENGTH_SHORT).show()
-                                } else {
-                                    (MainActivity.currentActivity)?.prepareVpnThen{TunnelControl.startFromSavedSettings(ctx)}
+                                else {
+                                    if(cfg.role.value=="user"&&cfg.subscription.value.isNotBlank())GraphiteSubscriptions.import(ctx,cfg.subscription.value).getOrThrow()
+                                    VkAccountSetup.enableAndLogin(ctx).getOrThrow()
+                                    GraphiteCallPool.ensure(ctx).getOrThrow()
+                                    loggedIn=VkAuthWebViewManager.hasVkSessionCookie()
+                                    MainActivity.currentActivity?.prepareVpnThen{TunnelControl.startFromSavedSettings(ctx)}
                                 }
                                 delay(1200)
                             }
-                        } finally {busy=false}
+                        } catch(e:CancellationException){throw e}
+                        catch(e:Exception){Toast.makeText(ctx,e.message?:"Не удалось подключиться",Toast.LENGTH_LONG).show()}
+                        finally {busy=false}
                     }
                 },contentAlignment=Alignment.Center) {
                 if(busy||connecting||reconnecting) CircularProgressIndicator(Modifier.size(62.dp),color=Color.White,strokeWidth=2.dp)
-                else Icon(Icons.Outlined.PowerSettingsNew,if(running)"Отключить VPN" else "Включить VPN",Modifier.size(62.dp),tint=if(running)Color.White else Color(0xFFB9BFCA))
+                else Icon(Icons.Outlined.PowerSettingsNew,if(running)"Отключить VPN" else "Включить VPN",Modifier.size(62.dp),tint=if(running)Color(0xFFB8FFDC) else Color(0xFFB9BFCA))
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text(if(running||connecting||reconnecting)"Нажмите, чтобы отключить" else "Нажмите для подключения",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if(running)"●  ВКЛЮЧЁН · нажмите для отключения" else if(connecting||reconnecting)"Подключение · нажмите для отмены" else "Нажмите большую кнопку, чтобы включить",style=MaterialTheme.typography.bodyMedium,color=stateColor)
         Spacer(Modifier.height(28.dp))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Metric("Транспорт","VK TURN",Modifier.weight(1f))
@@ -261,26 +273,18 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Звонки VK",style=MaterialTheme.typography.titleMedium)
-                    Text("В пуле: $count",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Готово: $count · выдано: $callLimit",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(enabled=loggedIn&&!callBusy&&!running&&!connecting,onClick={
                     callBusy=true
                     TunnelManager.scope.launch(Dispatchers.Main) {
                         try {
                             callMutex.withLock {
-                                val wanted=(3-store.vkHashes.first().split(',').count{it.isNotBlank()}).coerceAtLeast(0)
-                                if(wanted==0){Toast.makeText(ctx,"Пул готов",Toast.LENGTH_SHORT).show();return@withLock}
-                                val result=VkCallHashGenerator.generateHashes(ctx,wanted)
-                                result.onSuccess { fresh ->
-                                    val all=(store.vkHashes.first().split(',').filter{it.isNotBlank()}+fresh).distinct().take(10)
-                                    store.save(store.peer.first(),all.joinToString(","),"",4,"udp",9000)
-                                    if(store.vkAccountWorkersPerHash.first()<1) store.saveVkAccountWorkersPerHash(4)
-                                    Toast.makeText(ctx,"Пул готов: ${all.size}",Toast.LENGTH_SHORT).show()
-                                }.onFailure{Toast.makeText(ctx,"VK: не удалось создать звонки",Toast.LENGTH_LONG).show()}
+                                GraphiteCallPool.ensure(ctx).onSuccess{Toast.makeText(ctx,"Звонков готово: $it",Toast.LENGTH_SHORT).show()}.onFailure{Toast.makeText(ctx,it.message?:"VK не создал звонки",Toast.LENGTH_LONG).show()}
                             }
                         } finally{callBusy=false}
                     }
-                }) {Text(if(callBusy)"Создание…" else if(count>=3)"Готово" else "Подготовить")}
+                }) {Text(if(callBusy)"Создание…" else if(count>=callLimit)"Готово" else "Подготовить")}
             }
         }
         if(error!=null) Text("Соединение не установлено. Откройте диагностику.",Modifier.padding(top=16.dp),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
@@ -388,6 +392,8 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
     var checking by remember{mutableStateOf(false)}
     var workers by remember{mutableFloatStateOf(4f)}
     val running by TunnelManager.running.collectAsStateWithLifecycle()
+    val cfg=remember{GraphiteConfig.get(ctx)}
+    val mode by cfg.role.collectAsStateWithLifecycle()
     val interval by store.updateCheckIntervalHours.collectAsStateWithLifecycle(12)
     LaunchedEffect(Unit){workers=store.vkAccountWorkersPerHash.first().toFloat()}
     LaunchedEffect(interval) {
@@ -400,14 +406,15 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Настройки",style=MaterialTheme.typography.headlineLarge)
         GraphitePanel {
-            SettingAction("Сервер",Icons.Outlined.Dns,onSetup)
+            SettingAction(if(mode=="user")"Подписка" else "Мой VPN-сервер",Icons.Outlined.Dns,onSetup)
+            SettingAction("Режим: "+if(mode=="admin")"администратор" else "пользователь",Icons.Outlined.ManageAccounts){cfg.setRole("")}
             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             SettingAction("Диагностика",Icons.Outlined.Terminal,onLogs)
         }
         GraphitePanel {
             Text("Потоки на звонок",style=MaterialTheme.typography.titleMedium)
-            Text("${workers.toInt()} · рекомендуется 4",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(value=workers,onValueChange={workers=it},valueRange=1f..8f,steps=6,enabled=!running,onValueChangeFinished={scope.launch{store.saveVkAccountWorkersPerHash(workers.toInt())}})
+            Text(if(mode=="user")"Выдано: ${cfg.calls.value} звонков × ${cfg.workers.value} потоков" else "${workers.toInt()} · рекомендуется 4",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(value=workers,onValueChange={workers=it},valueRange=1f..8f,steps=6,enabled=!running&&mode!="user",onValueChangeFinished={scope.launch{store.saveVkAccountWorkersPerHash(workers.toInt())}})
         }
         GraphitePanel {
             Row(verticalAlignment=Alignment.CenterVertically) {

@@ -22,8 +22,8 @@ android {
         applicationId = "net.graphite.vk"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -162,7 +162,16 @@ tasks.register<Exec>("buildServerAsset") {
     )
 }
 
+tasks.register<Exec>("buildServerAssetArm64") {
+    workingDir = rootDir
+    environment("GOOS", "linux")
+    environment("GOARCH", "arm64")
+    environment("CGO_ENABLED", "0")
+    commandLine("go", "build", "-trimpath", "-o", rootDir.resolve("app/src/main/assets/server-arm64").absolutePath, "./server")
+}
+
 tasks.named("preBuild").configure {
+    dependsOn("buildServerAssetArm64")
     dependsOn("buildNativeLibs")
     dependsOn("buildServerAsset")
 }

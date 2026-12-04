@@ -34,6 +34,9 @@ object AdminApiClient {
         val diagKey: String = "",
         val rawPort: Int = 0,
         val directPort: Int = 0,
+        val callLimit: Int = 3,
+        val workersPerCall: Int = 4,
+        val subscriptionToken: String = "",
     )
 
     sealed class Result<out T> {
@@ -116,6 +119,9 @@ object AdminApiClient {
             diagKey = o.optString("diag_key", ""),
             rawPort = o.optInt("raw_port", 0),
             directPort = o.optInt("direct_port", 0),
+            callLimit = o.optInt("call_limit",3),
+            workersPerCall = o.optInt("workers_per_call",4),
+            subscriptionToken = o.optString("subscription_token",""),
         )
     }
 

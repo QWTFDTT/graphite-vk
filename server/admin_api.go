@@ -103,17 +103,20 @@ func setAdminCORSHeaders(w http.ResponseWriter, methods string) {
 }
 
 type adminPasswordView struct {
-	Password      string   `json:"password"`
-	Label         string   `json:"label"`
-	VkHash        string   `json:"vk_hash"`
-	Ports         string   `json:"ports"`
-	MaxDevices    int      `json:"max_devices"`
-	DeviceIDs     []string `json:"device_ids"`
-	ExpiresAt     int64    `json:"expires_at"`
-	IsDeactivated bool     `json:"is_deactivated"`
-	DownBytes     int64    `json:"down_bytes"`
-	UpBytes       int64    `json:"up_bytes"`
-	ActiveDevices int      `json:"active_devices"`
+	CallLimit         int      `json:"call_limit"`
+	WorkersPerCall    int      `json:"workers_per_call"`
+	SubscriptionToken string   `json:"subscription_token"`
+	Password          string   `json:"password"`
+	Label             string   `json:"label"`
+	VkHash            string   `json:"vk_hash"`
+	Ports             string   `json:"ports"`
+	MaxDevices        int      `json:"max_devices"`
+	DeviceIDs         []string `json:"device_ids"`
+	ExpiresAt         int64    `json:"expires_at"`
+	IsDeactivated     bool     `json:"is_deactivated"`
+	DownBytes         int64    `json:"down_bytes"`
+	UpBytes           int64    `json:"up_bytes"`
+	ActiveDevices     int      `json:"active_devices"`
 	// Для ссылок qwdtt://, которые приложение собирает само (см. bot_links.go).
 	// Старые версии приложения эти поля игнорируют.
 	DiagKey    string `json:"diag_key,omitempty"`
@@ -122,6 +125,10 @@ type adminPasswordView struct {
 }
 
 func toAdminPasswordView(pass string, entry *PasswordEntry) adminPasswordView {
+	calls, workers := graphiteLimits(entry)
+	if entry.SubscriptionToken == "" {
+		entry.SubscriptionToken = graphiteToken()
+	}
 	deviceIDs := entry.DeviceIDs
 	if len(deviceIDs) == 0 && entry.DeviceID != "" {
 		deviceIDs = []string{entry.DeviceID}
@@ -141,6 +148,7 @@ func toAdminPasswordView(pass string, entry *PasswordEntry) adminPasswordView {
 	activeDevicesMu.Unlock()
 
 	return adminPasswordView{
+		CallLimit: calls, WorkersPerCall: workers, SubscriptionToken: entry.SubscriptionToken,
 		Password:      pass,
 		Label:         entry.Label,
 		VkHash:        entry.VkHash,
@@ -228,6 +236,11 @@ func handleAdminCreatePassword(w http.ResponseWriter, r *http.Request) {
 		}
 		maxDevices = parsed
 	}
+	calls, workers, limitErr := graphiteParseLimits(r, &PasswordEntry{})
+	if limitErr != nil {
+		writeAdminError(w, 400, limitErr.Error())
+		return
+	}
 	ports := r.FormValue("ports")
 	label := r.FormValue("label")
 
@@ -267,6 +280,7 @@ func handleAdminCreatePassword(w http.ResponseWriter, r *http.Request) {
 		label = nextPasswordLabel()
 	}
 	entry := &PasswordEntry{
+		CallLimit: calls, WorkersPerCall: workers, SubscriptionToken: graphiteToken(),
 		Label:      label,
 		ExpiresAt:  time.Now().Add(time.Duration(days) * 24 * time.Hour).Unix(),
 		MaxDevices: maxDevices,
@@ -319,6 +333,17 @@ func handleAdminUpdatePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	original := entry
+    candidate := *entry
+    entry = &candidate
+	calls, workers, limitErr := graphiteParseLimits(r, entry)
+	if limitErr != nil {
+		dbMutex.Unlock()
+		writeAdminError(w, 400, limitErr.Error())
+		return
+	}
+	entry.CallLimit = calls
+	entry.WorkersPerCall = workers
 	if r.Form.Has("label") {
 		entry.Label = r.FormValue("label")
 	}
@@ -350,10 +375,12 @@ func handleAdminUpdatePassword(w http.ResponseWriter, r *http.Request) {
 		entry.ExpiresAt = time.Now().Add(time.Duration(parsed) * 24 * time.Hour).Unix()
 	}
 
-	saveDB()
-	view := toAdminPasswordView(pass, entry)
+	db.Passwords[pass] = entry
+    view := toAdminPasswordView(pass, entry)
+    if err:=saveDB();err!=nil{db.Passwords[pass]=original;dbMutex.Unlock();writeAdminError(w,500,"failed to save changes");return}
 	dbMutex.Unlock()
 
+    if entry.CallLimit!=original.CallLimit || entry.WorkersPerCall!=original.WorkersPerCall || entry.MaxDevices!=original.MaxDevices {disconnectCredentialConnections(pass)}
 	writeAdminJSON(w, http.StatusOK, view)
 }
 
@@ -561,6 +588,7 @@ func handleAdminUnbindDevice(w http.ResponseWriter, r *http.Request) {
 }
 
 func registerAdminAPIRoutes(mux *http.ServeMux) {
+	registerGraphiteRoutes(mux)
 	mux.HandleFunc("/admin/passwords", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:

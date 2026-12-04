@@ -282,6 +282,12 @@ func handleConn(ctx context.Context, clientConn net.Conn, wgEndpoint string, wgD
 	if authenticatedPassword == "" {
 		return
 	}
+	releaseSlot, allowed := reserveGraphiteWorker(authenticatedPassword)
+	if !allowed {
+		clientConn.Write([]byte("DENIED:worker_limit"))
+		return
+	}
+	defer releaseSlot()
 	untrackCredential := trackCredentialConnection(authenticatedPassword, connDeviceID, clientConn)
 	defer untrackCredential()
 
