@@ -101,6 +101,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Do not advertise x86: the transport is built for three supported ABIs only.
+            excludes += "**/x86/**"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
