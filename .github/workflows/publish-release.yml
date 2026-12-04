@@ -67,13 +67,19 @@ jobs:
           set -euo pipefail
           git clone https://github.com/aminmagamed738-cloud/graphite-vk.git project
           cd project
-          trap 'rc=$?; mkdir -p docs; for f in /tmp/sdk.log /tmp/emulator.log /tmp/android-ui.log; do if [ -f "$f" ]; then echo "=== $f ==="; tail -n 100 "$f"; fi; done > docs/android-smoke-diagnostics.txt; git config user.name graphite-build-bot; git config user.email 41898282+github-actions[bot]@users.noreply.github.com; git add docs/android-smoke-diagnostics.txt; git commit -m "Record Android emulator smoke diagnostic"; git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main; exit $rc' ERR
+          trap 'rc=$?; mkdir -p docs; for f in /tmp/sdk.log /tmp/avd.log /tmp/emulator.log /tmp/android-ui.log; do if [ -f "$f" ]; then echo "=== $f ==="; tail -n 100 "$f"; fi; done > docs/android-smoke-diagnostics.txt; git config user.name graphite-build-bot; git config user.email 41898282+github-actions[bot]@users.noreply.github.com; git add docs/android-smoke-diagnostics.txt; git commit -m "Record Android emulator smoke diagnostic"; git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main; exit $rc' ERR
           TAG=$(python3 -c 'import json;print(json.load(open("release-manifest.json"))["tag"])')
           gh release download "$TAG" --pattern '*universal.apk' --dir /tmp/graphite-apk
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           timeout 300 sdkmanager 'emulator' 'system-images;android-36;google_apis;x86_64' > /tmp/sdk.log 2>&1
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --force --name graphite --package 'system-images;android-36;google_apis;x86_64' --device pixel_2
           sudo chmod 666 /dev/kvm
+          avdmanager list avd >> /tmp/avd.log
+          emulator -list-avds | grep -qx graphite
           emulator -avd graphite -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 > /tmp/emulator.log 2>&1 &
           timeout 120 adb wait-for-device
           timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
