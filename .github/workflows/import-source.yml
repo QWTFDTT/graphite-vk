@@ -1,0 +1,35 @@
+name: Import pinned source
+on:
+  push:
+    branches: [main]
+    paths: [graphite.patch]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: source-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Materialise the GPL source tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/aminmagamed738-cloud/graphite-vk.git project
+          git clone --no-checkout https://github.com/makriq-org/qwdtt.git upstream
+          git -C upstream checkout 4132ae775e419b15aeb009d7f0c6c648866ac087
+          git -C upstream apply --check "$PWD/project/graphite.patch"
+          git -C upstream apply "$PWD/project/graphite.patch"
+          tar -C upstream --exclude=.git --exclude=.github -cf - . | tar -C project -xf -
+          cd project
+          git config user.name 'graphite-source-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Import complete Graphite source from pinned qWDTT base'
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main

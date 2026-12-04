@@ -1,0 +1,1293 @@
+diff --git a/.gitignore b/.gitignore
+index 161a277..9d28cb8 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -13,7 +13,6 @@ app/build/
+ app/release/
+ 
+ # ===== Go =====
+-go.sum
+ 
+ # ===== Native Libraries (compiled) =====
+ *.so
+@@ -55,3 +54,6 @@ wg-turn-client
+ .kotlin/
+ .keys/
+ .gradle-home/
++
++*.p12
++private/
+diff --git a/README.md b/README.md
+index cd7a4a5..bc08c49 100644
+--- a/README.md
++++ b/README.md
+@@ -1,247 +1,49 @@
+-# qWDTT
++# Graphite
+ 
+-Android-клиент для VPN-туннеля WireGuard, который ходит до вашего VPS через TURN relay VK — снаружи это выглядит как зашифрованный медиапоток звонка WebRTC, а не как классический VPN.
++Android-клиент WireGuard поверх **VK TURN / DTLS**, с авторизацией VK. Основан на qWDTT и WDTT. Это открытый GPL-3.0 проект, а не независимая с нуля реализация сетевого протокола.
+ 
+-**Пакет:** `net.qwdtt.client` · **Версия:** 1.3.8
++## Возможности
+ 
+-Совместим с сервером и протоколом **WDTT** (оригинал: [amurcanov/proxy-turn-vk-android](https://github.com/amurcanov/proxy-turn-vk-android)). Сервер `wdtt-server`, ссылки `wdtt://`, WRAP/RTP и анонимный VK-auth работают так же — можно поднять VPS оригинальным деплоем и подключиться qWDTT.
++- Графитовая тема с серебристым бликом, плавающая нижняя навигация и горизонтальные жесты.
++- Вход в VK на официальной веб-странице внутри приложения. Способ подтверждения, наличие QR и проверочный код определяет VK.
++- Создание ограниченного пула до трёх звонков по нажатию «Подготовить», с обработкой ограничений VK. Входящие вызовы другим людям не совершаются.
++- VK account-auth по умолчанию. Запрещены анонимный режим и пользовательские сторонние TURN-адреса. Обычного прямого VPN fallback нет.
++- Маршрутизация приложений с их установленными иконками: выбранные через VPN либо выбранные напрямую.
++- Явно включаемый набор прямых маршрутов к отдельным банковским, государственным и другим российским доменам. Это не полный GeoIP/Geosite-каталог России: домены преобразуются в IP существующим резолвером и могут требовать дополнительных правил для CDN и поддоменов.
++- Восстановление транспорта после смены сети унаследовано от qWDTT. Дополнительно отменяется отложенный START после STOP.
++- Автоматическая проверка GitHub Releases и кнопка обновления. APK проверяется по имени пакета, возрастающему versionCode и совпадению сертификата подписи. Установку подтверждает пользователь в системном окне Android; бесшумная установка без специальных полномочий не обещается.
+ 
+----
++## Подключение
+ 
+-## qWDTT и базовый WDTT — в чём разница
++1. Введите адрес своего совместимого WDTT-сервера, порт DTLS и существующий пароль доступа.
++2. Нажмите «Войти» в блоке VK и завершите авторизацию на странице VK. Не передавайте пароль или коды VK в GitHub issues, чат или настройки сервера.
++3. Сохраните существующие ссылки звонков либо нажмите «Подготовить» для создания пула.
++4. Нажмите кнопку питания и подтвердите системный запрос VPN.
+ 
+-Клиент qWDTT и базовый WDTT используют **один и тот же протокол**. Серверные части **полностью совместимы**: `wdtt-server` с деплоя оригинала или qWDTT, пароли, `wdtt://`, WRAP/RTP, Telegram-бот — всё работает взаимозаменяемо. Меняется в основном Android-клиент (UI и удобство).
+-
+-**Есть в qWDTT, чего нет в базовом WDTT:**
+-
+-| Функция | qWDTT | Базовый WDTT |
+-|---------|:-----:|:------------:|
+-| **Профили** — несколько конфигов, папки, перетаскивание, быстрый выбор на «Туннеле» | да | нет (одна настройка на вкладке) |
+-| **Импорт** `qwdtt://`, файл `.qwdtt`, пакетный JSON, QR на экспорт | да | только `wdtt://` и ручной ввод |
+-| **Глобальные VK-хеши** — один пул хешей для нескольких профилей | да | нет |
+-| **Пинг** до сервера по профилю, сортировка по задержке | да | нет |
+-| **Подписки** — профили по HTTPS JSON, автообновление, трафик на карточке | да | нет |
+-| **Статус пароля** в карточке профиля | да | нет |
+-| **VK account auth** — вход в аккаунт VK, перехват TURN из WebView | да | только анонимный API |
+-| **Виджет** на рабочем столе (вкл/выкл туннеля) | да | нет |
+-| **Плитка** в шторке Quick Settings | да | нет |
+-| **Плавающая панель** темы/палитры | да | нет |
+-
+----
+-
+-## Зачем это нужно
+-
+-Для **обхода белых списков** на сетях мобильных операторов: трафик идёт через VK TURN и выглядит как звонок WebRTC, а не как обычный VPN или прокси.
+-
+-qWDTT использует **инфраструктуру VK-звонков** как транспорт:
+-
+-- клиент получает временные **TURN**-учётные данные из VK-звонка;
+-- поднимает **DTLS** через TURN relay;
+-- снаружи пакеты обёрнуты в **RTP** и шифруются **WRAP** (ChaCha20-Poly1305), чтобы DPI видел поток, похожий на OPUS-аудио WebRTC;
+-- на телефоне — системный **WireGuard** (`VpnService` + GoBackend), на VPS — `wdtt-server`.
+-
+-```
+-Телефон                    VK TURN relay                 VPS
+-┌──────────────┐  RTP+WRAP   ┌──────────┐  RTP+WRAP+DTLS  ┌─────────────┐
+-│ WireGuard    │ ──/DTLS───► │  relay   │ ───────────────►│ wdtt-server │
+-│ Go-клиент    │             │  (VK)    │                 │ WireGuard   │
+-│ 127.0.0.1    │             └──────────┘                 └─────────────┘
+-└──────────────┘
+-```
+-
+-## Что умеет приложение
+-
+-| Раздел | Кратко |
+-|--------|--------|
+-| **Профили** | Несколько конфигов, группы, **подписки по JSON**, импорт/экспорт, QR, файл `.qwdtt` |
+-| **Импорт ссылок** | Официальные `wdtt://` **и** расширенные `qwdtt://config?…` |
+-| **Туннель** | Подключение, логи, статистика, пинг до peer |
+-| **Настройки** | Потоки, DNS, капча, режим VK, обход IP/доменов, исключения приложений (ЧС/БС), шаринг обхода |
+-| **Деплой** | Установка `wdtt-server` на VPS по SSH с телефона |
+-| **Фон** | Foreground service, виджет, плитка в шторке, watchdog при смене сети |
+-
+-### VK: два режима получения TURN
+-
+-- **Анонимный** (по умолчанию) — Go-клиент ходит в VK API (`client_id` 6287487 / 8202606), при капче — цепочка авто-решателей + WebView.
+-- **Через аккаунт VK** — вход в WebView один раз; при подключении открывается страница звонка, перехватывается `turn_server`. Лимит **~4 потока** на хеш. TURN-креды кэшируются **~9 мин**, затем обновляются автоматически.
+-
+-Кука VK (`remixsid`) живёт долго (решает VK). TURN login/password — короткоживущие, это нормально.
+-
+----
+-
+-## Форматы конфигурации
+-
+-### Официальная ссылка WDTT (`wdtt://`)
+-
+-Поддерживается **полностью** — импорт из QR, буфера обмена, Telegram-бота сервера, как в оригинальном WDTT.
+-
+-```text
+-wdtt://<IP_сервера>:<dtls_port>:<wg_port>:<local_port>:<пароль>:<vk_hash>
+-```
+-
+-**Пример:**
+-
+-```text
+-wdtt://203.0.113.10:56000:56001:9000:MySecretPass16:8UkewARpV0aJoWheFZlR942el6unTZvhneulo-eU8gA
+-```
+-
+-| Поле | По умолчанию | Описание |
+-|------|--------------|----------|
+-| `dtls_port` | `56000` | UDP-порт DTLS на VPS |
+-| `wg_port` | `56001` | внутренний WireGuard-порт сервера |
+-| `local_port` | `9000` | локальный UDP на Android |
+-| `пароль` | — | пароль подключения (WRAP + авторизация на сервере) |
+-| `vk_hash` | — | хеш звонка; если в хеше есть `:`, всё после 5-го поля склеивается |
+-
+-При импорте `wdtt://` потоки выставляются в **16** (как в оригинале), peer = `IP:dtls_port`.
+-
+-Бот на сервере при `/list` и `/new` отдаёт такие ссылки; qWDTT их понимает без конвертации.
+-
+-### Расширенная ссылка qWDTT (`qwdtt://`)
+-
+-Удобнее для профилей: имя, несколько хешей, настраиваемые потоки.
+-
+-```text
+-qwdtt://config?name=Дом&peer=1.2.3.4:56000&hashes=хеш1,хеш2&workers=18&port=9000&pass=секрет
+-```
+-
+-Дополнительно: `dtls_port` / `server_port` если peer без порта.
+-
+-### JSON и файл `.qwdtt`
+-
+-```json
+-{
+-  "name": "Дом",
+-  "peer": "1.2.3.4:56000",
+-  "hashes": "хеш1,хеш2",
+-  "workers": 18,
+-  "port": 9000,
+-  "password": "секрет"
+-}
+-```
+-
+-Альтернативные ключи: `vkHashes`, `workersPerHash`, `listenPort`, `pass`.  
+-В QR можно передать сырой JSON или Base64. Файл `.qwdtt` — URI или JSON внутри.
+-
+-### Подписки (HTTPS JSON)
+-
+-Профили можно раздавать с вашего сервера одним JSON-файлом. Приложение периодически или по кнопке **Обновить** подтягивает список и **заменяет** все профили в папке подписки.
+-
+-**В приложении:** вкладка **Профили** → **+** → **Подписка** (нужен только адрес JSON; название берётся из `subscriptionName`).
+-
+-**Карточка подписки** на вкладке «Профили»: описание, трафик, кнопки обновить/удалить. Нажатие на карточку открывает папку с профилями. В папку подписки **нельзя** вручную добавлять или импортировать профили — только через обновление подписки.
+-
+-#### Структура JSON
+-
+-```json
+-{
+-  "subscriptionName": "DarkBit VPN",
+-  "description": "Подписка · до 24.08.2026",
+-  "trafficUsedMb": 76.8,
+-  "trafficLimitMb": 102912,
+-  "updatedAt": "2026-06-28",
+-  "version": 1,
+-  "profiles": [
+-    {
+-      "name": "Сервер 1",
+-      "peer": "203.0.113.10:56000",
+-      "hashes": "vk_hash_1,vk_hash_2",
+-      "workers": 18,
+-      "port": 9000,
+-      "password": "секрет"
+-    }
+-  ]
+-}
+-```
+-
+-| Поле | Обязательно | Описание |
+-|------|:-----------:|----------|
+-| `subscriptionName` | да | Название подписки и папки профилей |
+-| `profiles` | да | Массив профилей (см. формат JSON выше) |
+-| `description` | нет | Текст на карточке подписки |
+-| `trafficUsedMb` | нет | Использованный трафик (МБ), для прогресс-бара |
+-| `trafficLimitMb` | нет | Лимит трафика (МБ) |
+-| `updatedAt` | нет | Метка времени на стороне сервера (строка) |
+-| `version` | нет | Версия набора профилей (число, пока не используется в UI) |
+-
+-**Альтернативные ключи:** `groupName` вместо `subscriptionName`; массив `servers` вместо `profiles`; в профиле — `vkHashes`, `workersPerHash`, `listenPort`, `pass`.
+-
+-**Требования к адресу:** только `http://` или `https://`. Ответ — JSON (или Base64 с JSON внутри).
+-
+-**Экспорт группы** (⋮ → Управление папками → экспорт) формирует совместимый JSON с `subscriptionName` и `profiles[]` — его можно положить на HTTPS и выдать пользователям как подписку.
+-
+----
+-
+-## Быстрый старт
+-
+-1. APK из [релизов](https://github.com/makriq-org/qwdtt/releases) или сборка ниже.
+-2. Сервер: вкладка **Деплой** или уже настроенный VPS с `wdtt-server`.
+-3. VK: групповой звонок → ссылка `vk.com/call/join/…` или только хеш после `/join/`.
+-4. Импорт: вставьте `wdtt://…` / `qwdtt://…`, QR или заполните профиль вручную.
+-5. **Подключить** → разрешить VPN.
+-
+-> Завершая звонок: **«Просто завершить»**, не **«Завершить для всех»** — иначе хеш умрёт.
+-
+-До **4 хешей** в профиле — распределение нагрузки между звонками.
+-
+----
+-
+-## Сервер
+-
+-`server/` → бинарь `wdtt-server`: DTLS, WRAP/RTP, выдача WG-конфига, `/etc/wdtt/passwords.json`, Telegram-бот.
+-
+-Готовый public-образ для `linux/amd64` публикуется в GHCR при изменении серверной части:
+-
+-```bash
+-docker pull ghcr.io/makriq-org/qwdtt/wdtt-server:prod
+-```
+-
+-Каждая сборка также получает неизменяемую метку `sha-<commit>`.
+-
+-| Параметр | Значение |
+-|----------|----------|
+-| `56000/udp` | DTLS (клиенты) |
+-| `56001/udp` | WireGuard внутри сервера |
+-| `9000/udp` | локальный порт на Android |
+-| `10.66.0.0/16` | подсеть клиентов (типичный адрес `10.66.66.x`) |
+-
+-Пароли: главный + до 10 пользовательских (срок, привязка к устройству). Обновление без рестарта: правка JSON → `kill -HUP $(pidof wdtt-server)`.
+-
+----
++Не вводите SSH/root-пароль в поле «Пароль WDTT». Само приложение исключено из VPN для управления VK-транспортом. Явно исключённые приложения/домены идут напрямую согласно выбранной маршрутизации. Когда VPN выключен, обычная сеть Android не блокируется; для системной блокировки вне VPN используйте доступные на устройстве настройки Always-on / Block connections without VPN, предварительно проверив совместимость исключений.
+ 
+ ## Сборка
+ 
+-```bash
+-export ANDROID_NDK_HOME=/path/to/android-ndk
+-./scripts/build-native-libs.sh
+-./gradlew :app:assembleDebug
+-```
+-
+-Одна ABI: `./scripts/build-go-lib.sh arm64-v8a`
++Проверенные выбранные версии: JDK 21, Go 1.27.4, Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin Compose plugin 2.5.0, compileSdk 37.2, targetSdk 36, NDK 29.0.14206865. Версии закреплены, а не заданы как `latest` в исходниках. Перечень означает конфигурацию сборки, а не гарантию отсутствия ошибок или уязвимостей зависимостей.
+ 
+-Для ручного выпуска в GitHub Actions используйте [`.github/workflows/manual-release.yml`](.github/workflows/manual-release.yml). Он запускается вручную, собирает подписанный `apk` и создаёт выпуск с выбранной меткой.
++Установите Android SDK/NDK и задайте `sdk.dir` в локальном `local.properties`. Для подписи добавьте туда `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Ключ создаётся и хранится отдельно от репозитория. Для всех последующих версий нужен тот же ключ. Не коммитьте `local.properties`, keystore, cookies, серверные конфигурации или пароли.
+ 
+-Обновление из `SpaceNeuroX/master` оформляется pull request командой `./scripts/update-upstream.sh`.
+-
+----
++```sh
++./gradlew :app:assembleRelease :app:testDebugUnitTest
++```
+ 
+-## Структура репозитория
++Сборка создаёт APK для arm64-v8a, armeabi-v7a, x86_64 и universal. Нативные библиотеки собираются с выравниванием 16 KiB. Перед публикацией необходимо проверить подписи, содержимое APK, выравнивание нативных библиотек и работу на Android-устройстве.
+ 
+-```text
+-app/           Kotlin + Compose, VPN, WebView (VK auth, капча)
+-go_client/     Нативный клиент → libclient.so
+-server/        Серверная часть (совместима с WDTT)
+-scripts/       Сборка Go под Android ABI
+-```
++## Обновления
+ 
+----
++Клиент читает опубликованные релизы этого репозитория. До появления первого релиза проверка может сообщать, что проверить обновления не удалось. Будущая версия не появится сама по себе: её исходники нужно собрать, протестировать, подписать прежним ключом и опубликовать как GitHub Release. Для безопасности приложение не получает ключ подписи и GitHub-токен.
+ 
+-## Лицензия
++## Проверки и ограничения
+ 
+-[GNU GPL v3](LICENSE)
++Успешная сборка и unit-тесты не заменяют проверку входа конкретного VK-аккаунта, реальной передачи пакетов, отключения интернета, смены Wi-Fi/LTE, сна устройства и многократного включения/отключения. На сетях с белыми списками доступность VK и управляющих запросов зависит от оператора. Скорость не гарантируется количеством потоков; слишком большой пул может упереться в ограничения VK.
+ 
+----
++## Авторство и лицензия
+ 
+-## Происхождение
++GPL-3.0, см. `LICENSE`. Основа: [makriq-org/qwdtt](https://github.com/makriq-org/qwdtt), точный исходный коммит `4132ae775e419b15aeb009d7f0c6c648866ac087`; исходный проект WDTT и [Ivan4537/WDTT-Plus](https://github.com/Ivan4537/WDTT-Plus). [Lite-404/lite404-vpn](https://github.com/Lite-404/lite404-vpn) изучался как ориентир маршрутизации; его Xray-маршрутизатор не встроен и не выдаётся за реализацию Graphite.
+ 
+-Форк [proxy-turn-vk-android](https://github.com/amurcanov/proxy-turn-vk-android) (автор **amurcanov**). Протокол и сервер общие; клиентская часть переработана под профили, импорт и удобство повседневного использования. Разработка форка — [SpaceNeuroX/proxy-turn-vk-android](https://github.com/SpaceNeuroX/proxy-turn-vk-android).
++Сохраняйте лицензию, указания авторства и доступ к соответствующим исходникам при распространении APK.
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 8802975..3a586e6 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -16,14 +16,14 @@ android {
+         ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+ 
+     namespace = "com.wdtt.client"   
+-    compileSdk = 35
++    compileSdk { version = release(37) { minorApiLevel = 2 } }
+     
+     defaultConfig {
+-        applicationId = "net.qwdtt.client"
++        applicationId = "net.graphite.vk"
+         minSdk = 28
+-        targetSdk = 35
+-        versionCode = 44
+-        versionName = "1.4.6"
++        targetSdk = 36
++        versionCode = 1
++        versionName = "1.0.0"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         vectorDrawables {
+@@ -115,8 +115,8 @@ android {
+     }
+ 
+     lint {
+-        checkReleaseBuilds = false
+-        abortOnError = false
++        checkReleaseBuilds = true
++        abortOnError = true
+     }
+ 
+     compileOptions {
+@@ -166,8 +166,8 @@ tasks.named("preBuild").configure {
+ }
+ 
+ dependencies {
+-    implementation("androidx.core:core-ktx:1.15.0")
+-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
++    implementation("androidx.core:core-ktx:1.19.1")
++    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+     implementation("androidx.compose.ui:ui")
+     implementation("androidx.compose.ui:ui-graphics")
+     implementation("androidx.compose.ui:ui-tooling-preview")
+@@ -175,15 +175,15 @@ dependencies {
+     implementation("androidx.compose.material:material")
+     implementation("androidx.compose.material3:material3")
+     implementation("androidx.compose.material:material-icons-extended")
+-    implementation("androidx.activity:activity-compose:1.9.3")
+-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+-    implementation("com.wireguard.android:tunnel:1.0.20230706")
+-    implementation("com.github.mwiede:jsch:0.2.16")
++    implementation("androidx.activity:activity-compose:1.13.0")
++    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
++    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
++    implementation("androidx.datastore:datastore-preferences:1.3.0")
++    implementation("com.wireguard.android:tunnel:1.0.20260102")
++    implementation("com.github.mwiede:jsch:2.28.7")
+     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+-    implementation("com.google.zxing:core:3.5.3")
+-    implementation("androidx.webkit:webkit:1.12.1")
++    implementation("com.google.zxing:core:3.5.4")
++    implementation("androidx.webkit:webkit:1.18.0")
+     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+ 
+     testImplementation("junit:junit:4.13.2")
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 72d6374..adafadf 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -15,9 +15,9 @@
+     <application
+         android:name=".WdttApplication"
+         android:allowBackup="false"
+-        android:icon="@mipmap/ic_launcher"
+-        android:label="qWDTT"
+-        android:roundIcon="@mipmap/ic_launcher_round"
++        android:icon="@drawable/graphite_icon"
++        android:label="Graphite"
++        android:roundIcon="@drawable/graphite_icon"
+         android:supportsRtl="true"
+         android:usesCleartextTraffic="true"
+         android:extractNativeLibs="true"
+@@ -137,7 +137,7 @@
+ 
+         <service
+             android:name=".QuickToggleTileService"
+-            android:label="qWDTT"
++            android:label="Graphite"
+             android:icon="@drawable/ic_tile_custom"
+             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+             android:exported="true">
+diff --git a/app/src/main/java/com/wdtt/client/GraphiteApp.kt b/app/src/main/java/com/wdtt/client/GraphiteApp.kt
+new file mode 100644
+index 0000000..62411a3
+--- /dev/null
++++ b/app/src/main/java/com/wdtt/client/GraphiteApp.kt
+@@ -0,0 +1,485 @@
++package com.wdtt.client
++
++import android.content.Intent
++import android.content.pm.ApplicationInfo
++import android.content.pm.PackageManager
++import android.net.Uri
++import android.widget.Toast
++import androidx.compose.animation.core.*
++import androidx.compose.foundation.*
++import androidx.compose.foundation.gestures.detectHorizontalDragGestures
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.pager.HorizontalPager
++import androidx.compose.foundation.pager.rememberPagerState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.outlined.*
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.*
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.input.PasswordVisualTransformation
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.*
++import androidx.core.graphics.drawable.toBitmap
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.wdtt.client.ui.LogsTab
++import kotlinx.coroutines.*
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++
++private val GraphiteColors = darkColorScheme(
++    primary=Color(0xFFF2F3F5), onPrimary=Color(0xFF111215),
++    primaryContainer=Color(0xFF303238), onPrimaryContainer=Color.White,
++    secondary=Color(0xFFC6CBD3), secondaryContainer=Color(0xFF25272D),
++    onSecondaryContainer=Color(0xFFF2F3F5), background=Color(0xFF101114),
++    onBackground=Color(0xFFF1F2F4), surface=Color(0xFF191B20),
++    onSurface=Color(0xFFF1F2F4), surfaceVariant=Color(0xFF25272D),
++    onSurfaceVariant=Color(0xFFAEB3BF), outline=Color(0xFF626773),
++    outlineVariant=Color(0xFF34373F), error=Color(0xFFFFB4AB)
++)
++private val commandMutex=Mutex()
++private val callMutex=Mutex()
++private val routingMutex=Mutex()
++
++@Composable
++fun MainScreen(settingsStore: SettingsStore, themeMode:String="dark", onThemeChange:(String)->Unit={},
++    isDynamicColor:Boolean=false, onDynamicColorChange:(Boolean)->Unit={},
++    currentPalette:String="graphite", onPaletteChange:(String)->Unit={}) {
++    MaterialTheme(colorScheme=GraphiteColors, typography=WDTTTypography) {
++        GraphiteRoot(settingsStore)
++    }
++}
++
++@Composable
++private fun GraphiteRoot(store:SettingsStore) {
++    val ctx=LocalContext.current
++    val scope=rememberCoroutineScope()
++    val pager=rememberPagerState(pageCount={3})
++    val autoInterval by store.updateCheckIntervalHours.collectAsStateWithLifecycle(12)
++    var autoUpdate by remember { mutableStateOf<AppReleaseInfo?>(null) }
++    LaunchedEffect(autoInterval) {
++        if(autoInterval>0) while(isActive) {
++            val release=runCatching{fetchLatestReleaseInfo(BuildConfig.VERSION_NAME)}.getOrNull()
++            if(release!=null && isNewerVersion(BuildConfig.VERSION_NAME,release.versionTag)) autoUpdate=release
++            delay(autoInterval*3600000L)
++        }
++    }
++    if(autoUpdate!=null) AlertDialog(onDismissRequest={autoUpdate=null},title={Text("Доступно обновление")},text={Text(autoUpdate!!.versionTag)},confirmButton={TextButton(onClick={autoUpdate=null;scope.launch{pager.animateScrollToPage(2)}}){Text("Открыть")}},dismissButton={TextButton(onClick={autoUpdate=null}){Text("Позже")}})
++    var logs by rememberSaveable { mutableStateOf(false) }
++    var setup by rememberSaveable { mutableStateOf(false) }
++    val peer by store.peer.collectAsStateWithLifecycle("")
++    LaunchedEffect(Unit) {
++        store.saveVkAuthMode("account")
++        store.saveThemeMode("dark")
++        store.saveAutoSwitchToLogs(false)
++        store.saveHasSeenWelcomeDialog(true)
++        store.saveConnectionMode(SettingsStore.CONNECTION_MODE_VPN)
++        store.saveTurnHosts("")
++        store.saveConnectionPipelineEnabled(true)
++        setup=store.peer.first().isBlank()
++    }
++    Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
++        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
++            Column(Modifier.fillMaxSize().padding(bottom=88.dp)) {
++                Row(Modifier.fillMaxWidth().padding(24.dp,20.dp),verticalAlignment=Alignment.CenterVertically) {
++                    GraphiteMark(Modifier.size(30.dp))
++                    Spacer(Modifier.width(10.dp))
++                    Text("GRAPHITE",style=MaterialTheme.typography.titleMedium,letterSpacing=3.sp)
++                    Spacer(Modifier.weight(1f))
++                    Text("VK / TURN",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++                    IconButton(onClick={setup=true}) { Icon(Icons.Outlined.Tune,"Настроить сервер") }
++                }
++                HorizontalPager(pager,modifier=Modifier.weight(1f),verticalAlignment=Alignment.Top) { page ->
++                    when(page) {
++                        0 -> TunnelPage(store,onSetup={setup=true})
++                        1 -> RoutingPage(store)
++                        2 -> SettingsPage(store,onLogs={logs=true},onSetup={setup=true})
++                    }
++                }
++            }
++            GraphiteDock(pager.currentPage,{scope.launch{pager.animateScrollToPage(it)}},Modifier.align(Alignment.BottomCenter))
++        }
++    }
++    if(setup) ServerDialog(store,{setup=false})
++    if(logs) {
++        androidx.compose.ui.window.Dialog(onDismissRequest={logs=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
++            Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
++                Column(Modifier.safeDrawingPadding()) {
++                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
++                        IconButton(onClick={logs=false}){Icon(Icons.Outlined.ArrowBack,"Назад")}
++                        Text("Диагностика",style=MaterialTheme.typography.titleLarge)
++                    }
++                    LogsTab()
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun GraphiteMark(modifier:Modifier=Modifier) {
++    Canvas(modifier) {
++        val w=size.width;val h=size.height
++        val p=Path().apply {
++            moveTo(w*.53f,h*.06f);lineTo(w*.92f,h*.29f);lineTo(w*.92f,h*.72f)
++            lineTo(w*.53f,h*.95f);lineTo(w*.1f,h*.72f);lineTo(w*.1f,h*.29f);close()
++        }
++        drawPath(p,Brush.linearGradient(listOf(Color(0xFFF5F6F8),Color(0xFF6A707C),Color(0xFFE4E7EC))))
++        val cut=Path().apply{moveTo(w*.53f,h*.27f);lineTo(w*.73f,h*.39f);lineTo(w*.33f,h*.63f);lineTo(w*.33f,h*.39f);close()}
++        drawPath(cut,Color(0xFF15161A))
++        drawLine(Color(0xFF15161A),Offset(w*.53f,h*.57f),Offset(w*.73f,h*.69f),w*.09f)
++    }
++}
++
++@Composable
++private fun GraphiteDock(page:Int,onPage:(Int)->Unit,modifier:Modifier=Modifier) {
++    val icons=listOf(Icons.Outlined.PowerSettingsNew,Icons.Outlined.AltRoute,Icons.Outlined.Tune)
++    val labels=listOf("Туннель","Маршруты","Настройки")
++    val position by animateFloatAsState(page.toFloat(),spring(dampingRatio=.82f,stiffness=360f),label="dock")
++    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=10.dp)
++        .clip(RoundedCornerShape(32.dp))
++        .background(Brush.verticalGradient(listOf(Color(0xFF2A2D34),Color(0xFF191B20))))
++        .border(1.dp,Color(0xFF454951),RoundedCornerShape(32.dp))) {
++        val cell=(maxWidth-12.dp)/3
++        Box(Modifier.padding(6.dp).offset(x=cell*position).width(cell).height(58.dp)
++            .clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xFF4D525D),Color(0xFF30343C),Color(0xFF777C86)))))
++        var dragX by remember{mutableFloatStateOf(0f)}
++        val widthPx=with(LocalDensity.current){maxWidth.toPx()}
++        Row(Modifier.fillMaxWidth().padding(6.dp).pointerInput(widthPx) {
++            detectHorizontalDragGestures(onDragStart={dragX=it.x},onDragEnd={},onDragCancel={}) { change,delta ->
++                change.consume();dragX+=delta
++                onPage((dragX/(widthPx/3)).toInt().coerceIn(0,2))
++            }
++        }) {
++            labels.forEachIndexed { i,label ->
++                Column(Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(26.dp)).clickable(role=Role.Tab){onPage(i)},
++                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
++                    Icon(icons[i],label,Modifier.size(22.dp),tint=if(page==i)Color.White else Color(0xFFAEB3BF))
++                    Text(label,fontSize=12.sp,color=if(page==i)Color.White else Color(0xFFAEB3BF))
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
++    val ctx=LocalContext.current;val scope=rememberCoroutineScope()
++    val running by TunnelManager.running.collectAsStateWithLifecycle()
++    val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
++    val reconnecting by TunnelManager.isReconnecting.collectAsStateWithLifecycle()
++    val workers by TunnelManager.activeWorkers.collectAsStateWithLifecycle()
++    val error by TunnelManager.lastFatalError.collectAsStateWithLifecycle()
++    val peer by store.peer.collectAsStateWithLifecycle("")
++    val hashes by store.vkHashes.collectAsStateWithLifecycle("")
++    var busy by remember{mutableStateOf(false)}
++    var loginBusy by remember{mutableStateOf(false)}
++    var loggedIn by remember{mutableStateOf(VkAuthWebViewManager.hasVkSessionCookie())}
++    var callBusy by remember{mutableStateOf(false)}
++    val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"Подключено";else->"Готов к подключению"}
++    val transition=rememberInfiniteTransition(label="silver")
++    val shine by transition.animateFloat(0f,1f,infiniteRepeatable(tween(6000, easing=LinearEasing),RepeatMode.Reverse),label="sheen")
++    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
++        Spacer(Modifier.height(16.dp))
++        Text(status,style=MaterialTheme.typography.headlineMedium)
++        Spacer(Modifier.height(8.dp))
++        Text(if(peer.isBlank())"Добавьте сервер" else peer,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++        Spacer(Modifier.height(32.dp))
++        Box(contentAlignment=Alignment.Center,modifier=Modifier.size(216.dp)
++            .background(Brush.radialGradient(listOf(Color.White.copy(alpha=if(running).09f else .035f),Color.Transparent)),CircleShape)) {
++            Canvas(Modifier.fillMaxSize()) {
++                drawCircle(Color(0xFF30333B),radius=size.minDimension*.49f,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
++                drawCircle(Brush.linearGradient(listOf(Color(0xFF363A43),Color(0xFFDADEE5),Color(0xFF363A43)),start=Offset(size.width*shine,0f),end=Offset(size.width,size.height)),radius=size.minDimension*.42f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
++            }
++            Box(Modifier.size(156.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF464B55),Color(0xFF25282F),Color(0xFF14161B))))
++                .border(1.dp,Color(0xFF555B65),CircleShape).clickable(enabled=!busy,role=Role.Button) {
++                    if(peer.isBlank()){onSetup();return@clickable}
++                    busy=true
++                    scope.launch {
++                        try {
++                            commandMutex.withLock {
++                                if(running||connecting||reconnecting) TunnelControl.stop(ctx)
++                                else if(!VkAuthWebViewManager.hasVkSessionCookie()) {
++                                    Toast.makeText(ctx,"Подключите аккаунт VK",Toast.LENGTH_SHORT).show()
++                                } else if(store.vkHashes.first().isBlank()) {
++                                    Toast.makeText(ctx,"Создайте звонки VK",Toast.LENGTH_SHORT).show()
++                                } else {
++                                    (MainActivity.currentActivity)?.prepareVpnThen{TunnelControl.startFromSavedSettings(ctx)}
++                                }
++                                delay(1200)
++                            }
++                        } finally {busy=false}
++                    }
++                },contentAlignment=Alignment.Center) {
++                if(busy||connecting||reconnecting) CircularProgressIndicator(Modifier.size(62.dp),color=Color.White,strokeWidth=2.dp)
++                else Icon(Icons.Outlined.PowerSettingsNew,if(running)"Отключить VPN" else "Включить VPN",Modifier.size(62.dp),tint=if(running)Color.White else Color(0xFFB9BFCA))
++            }
++        }
++        Spacer(Modifier.height(16.dp))
++        Text(if(running||connecting||reconnecting)"Нажмите, чтобы отключить" else "Нажмите для подключения",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++        Spacer(Modifier.height(28.dp))
++        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
++            Metric("Транспорт","VK TURN",Modifier.weight(1f))
++            Metric("Потоки",if(running)workers.toString() else "—",Modifier.weight(1f))
++        }
++        Spacer(Modifier.height(16.dp))
++        GraphitePanel {
++            Row(verticalAlignment=Alignment.CenterVertically) {
++                Icon(Icons.Outlined.AccountCircle,null,Modifier.size(32.dp))
++                Spacer(Modifier.width(12.dp))
++                Column(Modifier.weight(1f)) {
++                    Text("Аккаунт VK",style=MaterialTheme.typography.titleMedium)
++                    Text(if(loggedIn)"Подключён" else "Войдите для работы туннеля",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++                }
++                TextButton(enabled=!loginBusy,onClick={
++                    loginBusy=true
++                    TunnelManager.scope.launch(Dispatchers.Main) {
++                        try {
++                            val result=VkAccountSetup.enableAndLogin(ctx)
++                            loggedIn=VkAuthWebViewManager.hasVkSessionCookie()
++                            result.exceptionOrNull()?.let{Toast.makeText(ctx,"Вход не завершён",Toast.LENGTH_LONG).show()}
++                        } finally {loginBusy=false}
++                    }
++                }) {Text(if(loginBusy)"Вход…" else if(loggedIn)"Войти ещё" else "Войти")}
++            }
++            HorizontalDivider(Modifier.padding(vertical=12.dp),color=MaterialTheme.colorScheme.outlineVariant)
++            val count=hashes.split(',').count{it.isNotBlank()}
++            Row(verticalAlignment=Alignment.CenterVertically) {
++                Column(Modifier.weight(1f)) {
++                    Text("Звонки VK",style=MaterialTheme.typography.titleMedium)
++                    Text("В пуле: $count",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++                }
++                TextButton(enabled=loggedIn&&!callBusy&&!running&&!connecting,onClick={
++                    callBusy=true
++                    TunnelManager.scope.launch(Dispatchers.Main) {
++                        try {
++                            callMutex.withLock {
++                                val wanted=(3-store.vkHashes.first().split(',').count{it.isNotBlank()}).coerceAtLeast(0)
++                                if(wanted==0){Toast.makeText(ctx,"Пул готов",Toast.LENGTH_SHORT).show();return@withLock}
++                                val result=VkCallHashGenerator.generateHashes(ctx,wanted)
++                                result.onSuccess { fresh ->
++                                    val all=(store.vkHashes.first().split(',').filter{it.isNotBlank()}+fresh).distinct().take(10)
++                                    store.save(store.peer.first(),all.joinToString(","),"",4,"udp",9000)
++                                    if(store.vkAccountWorkersPerHash.first()<1) store.saveVkAccountWorkersPerHash(4)
++                                    Toast.makeText(ctx,"Пул готов: ${all.size}",Toast.LENGTH_SHORT).show()
++                                }.onFailure{Toast.makeText(ctx,"VK: не удалось создать звонки",Toast.LENGTH_LONG).show()}
++                            }
++                        } finally{callBusy=false}
++                    }
++                }) {Text(if(callBusy)"Создание…" else if(count>=3)"Готово" else "Подготовить")}
++            }
++        }
++        if(error!=null) Text("Соединение не установлено. Откройте диагностику.",Modifier.padding(top=16.dp),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
++        Spacer(Modifier.height(24.dp))
++    }
++}
++
++@Composable private fun GraphitePanel(content:@Composable ColumnScope.()->Unit) {
++    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
++        Column(Modifier.padding(18.dp),content=content)
++    }
++}
++@Composable private fun Metric(label:String,value:String,modifier:Modifier) {
++    Surface(modifier,shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface) {
++        Column(Modifier.padding(18.dp)) {
++            Text(label,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++            Spacer(Modifier.height(6.dp));Text(value,style=MaterialTheme.typography.titleLarge)
++        }
++    }
++}
++
++data class GraphiteAppItem(val name:String,val pkg:String,val icon:ImageBitmap,val system:Boolean)
++
++@Composable
++private fun RoutingPage(store:SettingsStore) {
++    val ctx=LocalContext.current;val scope=rememberCoroutineScope()
++    val raw by store.excludedApps.collectAsStateWithLifecycle("")
++    val whitelist by store.isWhitelist.collectAsStateWithLifecycle(false)
++    val routes by store.bypassRoutes.collectAsStateWithLifecycle("")
++    val running by TunnelManager.running.collectAsStateWithLifecycle()
++    val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
++    val locked=running||connecting
++    val selected=remember(raw){raw.split(',').filter{it.isNotBlank()}.toSet()}
++    var query by rememberSaveable{mutableStateOf("")}
++    var showSystem by rememberSaveable{mutableStateOf(false)}
++    var apps by remember{mutableStateOf<List<GraphiteAppItem>>(emptyList())}
++    var loading by remember{mutableStateOf(true)}
++    LaunchedEffect(Unit) {
++        apps=withContext(Dispatchers.IO) {
++            ctx.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
++                .filter{it.packageName!=ctx.packageName}
++                .mapNotNull { a -> runCatching {
++                    GraphiteAppItem(a.loadLabel(ctx.packageManager).toString(),a.packageName,a.loadIcon(ctx.packageManager).toBitmap(72,72).asImageBitmap(),a.flags and ApplicationInfo.FLAG_SYSTEM!=0)
++                }.getOrNull() }.sortedBy{it.name.lowercase()}
++        };loading=false
++    }
++    val visible=remember(apps,query,showSystem,selected){apps.filter{(showSystem||!it.system||it.pkg in selected)&&(it.name.contains(query,true)||it.pkg.contains(query,true))}.sortedByDescending{it.pkg in selected}}
++    Column(Modifier.fillMaxSize().padding(horizontal=24.dp)) {
++        Text("Маршрутизация",style=MaterialTheme.typography.headlineLarge)
++        Spacer(Modifier.height(8.dp))
++        Text(if(locked)"Изменения доступны после отключения" else "Выбрано: ${selected.size}",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++        Spacer(Modifier.height(16.dp))
++        GraphitePanel {
++            Row(verticalAlignment=Alignment.CenterVertically) {
++                Column(Modifier.weight(1f)) {
++                    Text("Только выбранные",style=MaterialTheme.typography.titleMedium)
++                    Text(if(whitelist)"Выбранные → VK" else "Выбранные → напрямую",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++                }
++                Switch(checked=whitelist,enabled=!locked,onCheckedChange={scope.launch{store.saveExceptionsMode(it)}})
++            }
++            HorizontalDivider(Modifier.padding(vertical=8.dp),color=MaterialTheme.colorScheme.outlineVariant)
++            Row(verticalAlignment=Alignment.CenterVertically) {
++                Column(Modifier.weight(1f)) {
++                    Text("Сервисы РФ",style=MaterialTheme.typography.titleMedium)
++                    Text("Банки и госуслуги — напрямую",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++                }
++                Switch(checked=GraphiteRfRules.isEnabled(routes),enabled=!locked,onCheckedChange={checked->scope.launch{store.saveBypassRoutes(GraphiteRfRules.apply(routes,checked))}})
++            }
++        }
++        Spacer(Modifier.height(12.dp))
++        OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,placeholder={Text("Найти приложение")},leadingIcon={Icon(Icons.Outlined.Search,null)},shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth())
++        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
++            Text("Системные",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
++            Switch(showSystem,{showSystem=it})
++        }
++        if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
++        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(bottom=16.dp)) {
++            items(visible,key={it.pkg}) { app ->
++                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
++                    .background(if(app.pkg in selected)Color(0xFF272A31) else Color.Transparent)
++                    .clickable(enabled=!locked,role=Role.Checkbox){scope.launch{
++                        routingMutex.withLock {
++                        val current=store.excludedApps.first().split(',').filter{it.isNotBlank()}.toMutableSet()
++                        if(!current.add(app.pkg))current.remove(app.pkg)
++                        store.saveExcludedApps(current.sorted().joinToString(","))
++                        }
++                    }}.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
++                    Image(app.icon,null,Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)))
++                    Spacer(Modifier.width(12.dp))
++                    Column(Modifier.weight(1f)) {
++                        Text(app.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
++                        Text(app.pkg,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
++                    }
++                    Checkbox(app.pkg in selected,null,enabled=!locked)
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
++    val ctx=LocalContext.current;val scope=rememberCoroutineScope()
++    var updateState by remember{mutableStateOf("")}
++    var checking by remember{mutableStateOf(false)}
++    var workers by remember{mutableFloatStateOf(4f)}
++    val running by TunnelManager.running.collectAsStateWithLifecycle()
++    val interval by store.updateCheckIntervalHours.collectAsStateWithLifecycle(12)
++    LaunchedEffect(Unit){workers=store.vkAccountWorkersPerHash.first().toFloat()}
++    LaunchedEffect(interval) {
++        if(interval>0) while(isActive) {
++            val release=fetchLatestReleaseInfo(BuildConfig.VERSION_NAME)
++            if(release!=null&&isNewerVersion(BuildConfig.VERSION_NAME,release.versionTag)) updateState="Доступна ${release.versionTag}"
++            delay(interval*3600000L)
++        }
++    }
++    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
++        Text("Настройки",style=MaterialTheme.typography.headlineLarge)
++        GraphitePanel {
++            SettingAction("Сервер",Icons.Outlined.Dns,onSetup)
++            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
++            SettingAction("Диагностика",Icons.Outlined.Terminal,onLogs)
++        }
++        GraphitePanel {
++            Text("Потоки на звонок",style=MaterialTheme.typography.titleMedium)
++            Text("${workers.toInt()} · рекомендуется 4",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++            Slider(value=workers,onValueChange={workers=it},valueRange=1f..8f,steps=6,enabled=!running,onValueChangeFinished={scope.launch{store.saveVkAccountWorkersPerHash(workers.toInt())}})
++        }
++        GraphitePanel {
++            Row(verticalAlignment=Alignment.CenterVertically) {
++                Column(Modifier.weight(1f)) {
++                    Text("Обновления",style=MaterialTheme.typography.titleMedium)
++                    Text("Проверять каждые 12 часов",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
++                }
++                Switch(interval>0,{enabled->scope.launch{store.saveUpdateCheckIntervalHours(if(enabled)12 else -1)}})
++            }
++            if(updateState.isNotBlank())Text(updateState,Modifier.padding(top=12.dp),style=MaterialTheme.typography.bodyMedium)
++            OutlinedButton(enabled=!checking,onClick={
++                checking=true
++                scope.launch {
++                    try {
++                        val release=fetchLatestReleaseInfo(BuildConfig.VERSION_NAME)
++                        if(release==null)updateState="Не удалось проверить обновления"
++                        else if(!isNewerVersion(BuildConfig.VERSION_NAME,release.versionTag))updateState="Установлена последняя версия"
++                        else if(release.downloadUrl==null)updateState="Релиз пока без APK"
++                        else downloadUpdate(ctx,release.downloadUrl,release.versionTag).collect { state ->
++                            when(state) {
++                                is DownloadState.Downloading -> updateState="Загрузка ${(state.progress*100).toInt()}%"
++                                is DownloadState.Finished -> {updateState="Готово к установке";installApk(ctx,state.file)}
++                                is DownloadState.Error -> updateState="Не удалось скачать обновление"
++                                else -> Unit
++                            }
++                        }
++                    } catch(e:CancellationException){throw e}
++                    catch(e:Exception){updateState="Не удалось проверить обновление"}
++                    finally{checking=false}
++                }
++            },modifier=Modifier.fillMaxWidth().padding(top=12.dp)) {Icon(Icons.Outlined.SystemUpdate,null);Spacer(Modifier.width(8.dp));Text(if(checking)"Проверка…" else "Обновить")}
++        }
++        Text("Graphite ${BuildConfig.VERSION_NAME}",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
++        TextButton(onClick={ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/aminmagamed738-cloud/graphite-vk")))}){Text("Исходный код · GPLv3")}
++        Spacer(Modifier.height(8.dp))
++    }
++}
++
++@Composable private fun SettingAction(text:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit) {
++    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick=onClick).padding(vertical=16.dp),verticalAlignment=Alignment.CenterVertically) {
++        Icon(icon,null);Spacer(Modifier.width(12.dp));Text(text,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);Icon(Icons.Outlined.ChevronRight,null)
++    }
++}
++
++@Composable
++private fun ServerDialog(store:SettingsStore,onDismiss:()->Unit) {
++    val scope=rememberCoroutineScope();val ctx=LocalContext.current
++    var host by rememberSaveable{mutableStateOf("")};var port by rememberSaveable{mutableStateOf("56000")};var password by remember{mutableStateOf("")};var hashes by rememberSaveable{mutableStateOf("")}
++    var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
++    val running by TunnelManager.running.collectAsStateWithLifecycle()
++    val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
++    LaunchedEffect(Unit){host=store.peer.first().substringBefore(':');port=store.serverDtlsPort.first().toString();password=store.connectionPassword.first();hashes=store.vkHashes.first()}
++    AlertDialog(onDismissRequest=onDismiss,title={Text("Ваш сервер")},text={
++        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
++            OutlinedTextField(host,{host=it},label={Text("IPv4 или домен")},singleLine=true)
++            OutlinedTextField(port,{port=it.filter{c->c.isDigit()}},label={Text("Порт TURN-туннеля")},singleLine=true)
++            OutlinedTextField(password,{password=it},label={Text("Пароль WDTT")},singleLine=true,visualTransformation=PasswordVisualTransformation())
++            OutlinedTextField(hashes,{hashes=it},label={Text("Ссылки звонков · необязательно")},minLines=2,maxLines=3)
++            if(running||connecting)Text("Сначала отключите туннель",color=MaterialTheme.colorScheme.error)
++            if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
++        }
++    },confirmButton={TextButton(enabled=!busy&&!running&&!connecting,onClick={
++        val p=port.toIntOrNull()
++        if(host.isBlank()||host.contains(Regex("[\\s/:]"))||p==null||p !in 1..65535||password.isBlank()){error="Проверьте адрес, порт и пароль";return@TextButton}
++        busy=true;scope.launch {
++            try {
++                store.save(host.trim(),hashes,"",4,"udp",9000)
++                store.saveConnectionPassword(password)
++                store.savePorts(p,56001,9000);store.saveManualPortsEnabled(true)
++                store.saveVkAuthMode("account");store.saveTurnHosts("")
++                onDismiss()
++            }finally{busy=false}
++        }
++    }){Text("Сохранить")}},dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}})
++}
+diff --git a/app/src/main/java/com/wdtt/client/GraphiteRfRules.kt b/app/src/main/java/com/wdtt/client/GraphiteRfRules.kt
+new file mode 100644
+index 0000000..3bc087b
+--- /dev/null
++++ b/app/src/main/java/com/wdtt/client/GraphiteRfRules.kt
+@@ -0,0 +1,14 @@
++package com.wdtt.client
++
++/** Explicit, opt-in direct routes, not a claim to cover every Russian service.
++ * Updated 2026-12-04. Exact domain roots; the existing resolver refreshes their A records.
++ * User rules are preserved when the preset is toggled.
++ */
++object GraphiteRfRules {
++    val domains=listOf("gosuslugi.ru","esia.gosuslugi.ru","www.gosuslugi.ru","nalog.gov.ru","lkfl2.nalog.ru","sberbank.ru","online.sberbank.ru","sberbank.com","tbank.ru","www.tbank.ru","tinkoff.ru","alfabank.ru","online.alfabank.ru","vtb.ru","online.vtb.ru","ozon.ru","www.ozon.ru","wildberries.ru","www.wildberries.ru","ya.ru","yandex.ru","www.avito.ru","avito.ru","mos.ru","www.mos.ru","rzd.ru","www.rzd.ru")
++    fun isEnabled(raw:String)=domains.all { it in raw.lineSequence().map(String::trim).toSet() }
++    fun apply(raw:String,enabled:Boolean):String {
++        val lines=raw.lines().map(String::trim).filter(String::isNotBlank)
++        return (if(enabled)lines+domains else lines.filterNot { it in domains }).distinct().joinToString("\n")
++    }
++}
+diff --git a/app/src/main/java/com/wdtt/client/GraphiteUpdateSecurity.kt b/app/src/main/java/com/wdtt/client/GraphiteUpdateSecurity.kt
+new file mode 100644
+index 0000000..119462b
+--- /dev/null
++++ b/app/src/main/java/com/wdtt/client/GraphiteUpdateSecurity.kt
+@@ -0,0 +1,26 @@
++package com.wdtt.client
++
++import android.content.Context
++import android.content.pm.PackageManager
++import android.os.Build
++import java.io.File
++import java.security.MessageDigest
++
++/** Check identity before handing an APK to the system package installer.
++ * The OS installer performs its own signature/upgrade validation as well.
++ */
++object GraphiteUpdateSecurity {
++    fun requireTrustedApk(context:Context,file:File) {
++        val pm=context.packageManager
++        val flags=PackageManager.GET_SIGNING_CERTIFICATES
++        val candidate=requireNotNull(pm.getPackageArchiveInfo(file.absolutePath,flags)){"Некорректный APK"}
++        val installed=pm.getPackageInfo(context.packageName,flags)
++        require(candidate.packageName==context.packageName){"Другой пакет обновления"}
++        require(candidate.longVersionCode>installed.longVersionCode){"Версия не новее установленной"}
++        fun signatures(info:android.content.pm.PackageInfo):Set<String> = info.signingInfo?.apkContentsSigners?.map {
++            MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString(""){b->"%02x".format(b)}
++        }?.toSet().orEmpty()
++        val current=signatures(installed);val next=signatures(candidate)
++        require(current.isNotEmpty()&&current==next){"Подпись обновления не совпадает"}
++    }
++}
+diff --git a/app/src/main/java/com/wdtt/client/MainActivity.kt b/app/src/main/java/com/wdtt/client/MainActivity.kt
+index 322009f..11c4a48 100644
+--- a/app/src/main/java/com/wdtt/client/MainActivity.kt
++++ b/app/src/main/java/com/wdtt/client/MainActivity.kt
+@@ -272,7 +272,7 @@ private val navItems = listOf(
+ 
+ @OptIn(ExperimentalMaterial3Api::class)
+ @Composable
+-fun MainScreen(
++fun LegacyMainScreen(
+     settingsStore: SettingsStore,
+     themeMode: String = "system",
+     onThemeChange: (String) -> Unit = {},
+diff --git a/app/src/main/java/com/wdtt/client/Theme.kt b/app/src/main/java/com/wdtt/client/Theme.kt
+index fa0da31..fa1bfc1 100644
+--- a/app/src/main/java/com/wdtt/client/Theme.kt
++++ b/app/src/main/java/com/wdtt/client/Theme.kt
+@@ -222,7 +222,7 @@ fun WDTTTheme(
+     themePalette: String = "indigo",
+     content: @Composable () -> Unit
+ ) {
+-    val darkTheme = when (themeMode) {
++    val darkTheme = when ("dark") {
+         "dark" -> true
+         "light" -> false
+         else -> isSystemInDarkTheme()
+diff --git a/app/src/main/java/com/wdtt/client/settings/SettingsStore.kt b/app/src/main/java/com/wdtt/client/settings/SettingsStore.kt
+index 39fcc83..90a7845 100644
+--- a/app/src/main/java/com/wdtt/client/settings/SettingsStore.kt
++++ b/app/src/main/java/com/wdtt/client/settings/SettingsStore.kt
+@@ -30,7 +30,7 @@ class SettingsStore(context: Context) {
+          * Рекомендуем 8: 2 relay в запасе, пока VK не отпустил соединения,
+          * брошенные при смене сети. go_client: -account-per-hash.
+          */
+-        const val VK_ACCOUNT_DEFAULT_WORKERS_PER_HASH = 8
++        const val VK_ACCOUNT_DEFAULT_WORKERS_PER_HASH = 4
+         const val VK_ACCOUNT_MAX_WORKERS_PER_HASH = 10
+         /** Потоков в одной группе Go-клиента (workersPerGroup). */
+         const val WORKERS_PER_VK_GROUP = 9
+@@ -446,7 +446,7 @@ class SettingsStore(context: Context) {
+     // ═══ Captcha Solve Mode ═══
+     val captchaMode: Flow<String> = dataStore.data.map { it[CAPTCHA_MODE] ?: "auto" }
+     val captchaSolveMethod: Flow<String> = dataStore.data.map { it[CAPTCHA_SOLVE_METHOD] ?: "auto" }
+-    val vkAuthMode: Flow<String> = dataStore.data.map { it[VK_AUTH_MODE] ?: "anonymous" }
++    val vkAuthMode: Flow<String> = dataStore.data.map { it[VK_AUTH_MODE] ?: "account" }
+     val vkAccountWorkersPerHash: Flow<Int> = dataStore.data.map {
+         clampAccountWorkersPerHash(it[VK_ACCOUNT_WORKERS_PER_HASH] ?: VK_ACCOUNT_DEFAULT_WORKERS_PER_HASH)
+     }
+diff --git a/app/src/main/java/com/wdtt/client/tunnel/TunnelManager.kt b/app/src/main/java/com/wdtt/client/tunnel/TunnelManager.kt
+index 862d7c2..c0dee92 100644
+--- a/app/src/main/java/com/wdtt/client/tunnel/TunnelManager.kt
++++ b/app/src/main/java/com/wdtt/client/tunnel/TunnelManager.kt
+@@ -299,6 +299,11 @@ object TunnelManager {
+     }
+ 
+     fun start(context: Context, params: TunnelParams, isSwitching: Boolean = false, forceStart: Boolean = false) {
++        if (params.vkAuthMode != "account" || params.turnHosts.isNotBlank()) {
++            lastFatalError.value = "Разрешён только транспорт VK с авторизацией"
++            isConnecting.value = false
++            return
++        }
+         android.util.Log.d("WDTT", "TunnelManager.start() called. isSwitching=$isSwitching, forceStart=$forceStart, running=${running.value}, connecting=${isConnecting.value}")
+         synchronized(startGate) {
+             if (running.value && !isSwitching) return
+diff --git a/app/src/main/java/com/wdtt/client/tunnel/TunnelService.kt b/app/src/main/java/com/wdtt/client/tunnel/TunnelService.kt
+index c055394..e5d96bb 100644
+--- a/app/src/main/java/com/wdtt/client/tunnel/TunnelService.kt
++++ b/app/src/main/java/com/wdtt/client/tunnel/TunnelService.kt
+@@ -34,6 +34,8 @@ class TunnelService : Service() {
+     private var wakeLock: PowerManager.WakeLock? = null
+     private var wifiLock: WifiManager.WifiLock? = null
+     private var updateJob: Job? = null
++    private var pendingStartJob: Job? = null
++    private var startGeneration = 0L
+     private var lastNotificationText: String? = null
+     
+     // Network Monitoring
+@@ -76,7 +78,9 @@ class TunnelService : Service() {
+                 startPersistentForeground(notification)
+ 
+                 val appContext = applicationContext
+-                TunnelManager.scope.launch {
++                val generation = ++startGeneration
++                pendingStartJob?.cancel()
++                pendingStartJob = TunnelManager.scope.launch {
+                     try {
+                         val store = SettingsStore(appContext)
+                         SettingsStore.awaitMigrations(appContext)
+@@ -155,6 +159,7 @@ class TunnelService : Service() {
+                             diagPorts = diagPortsArg(basePeer, serverDtlsPort, serverDirectPort, serverRawPort)
+                         )
+                         launch(Dispatchers.Main) {
++                            if (generation != startGeneration) return@launch
+                             startTunnel(
+                                 params,
+                                 forceStart = intent.action == "START_FORCED" || intent.action == "START_SAVED"
+@@ -304,6 +309,11 @@ class TunnelService : Service() {
+     }
+ 
+     private fun stopTunnel() {
++        startGeneration++
++        pendingStartJob?.cancel()
++        pendingStartJob = null
++        networkRecoveryJob?.cancel()
++        wakeRecoveryJob?.cancel()
+         updateJob?.cancel()
+ 
+         // Уничтожаем текущий WebView (если капча решается) и чистим контекст
+diff --git a/app/src/main/java/com/wdtt/client/ui/settings/SettingsTab.kt b/app/src/main/java/com/wdtt/client/ui/settings/SettingsTab.kt
+index 31cf933..a20df48 100644
+--- a/app/src/main/java/com/wdtt/client/ui/settings/SettingsTab.kt
++++ b/app/src/main/java/com/wdtt/client/ui/settings/SettingsTab.kt
+@@ -1000,7 +1000,7 @@ fun SettingsTabContent(
+                                 onValueChange = {},
+                                 readOnly = true,
+                                 modifier = Modifier
+-                                    .menuAnchor()
++                                    .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                     .fillMaxWidth(),
+                                 label = { Text("Интервал") },
+                                 trailingIcon = {
+@@ -3490,7 +3490,7 @@ private fun GoDnsSettingsSection(
+                 readOnly = true,
+                 enabled = !tunnelRunning,
+                 modifier = Modifier
+-                    .menuAnchor()
++                    .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                     .fillMaxWidth(),
+                 label = { Text("Провайдер DNS") },
+                 supportingText = {
+diff --git a/app/src/main/java/com/wdtt/client/update/AppUpdate.kt b/app/src/main/java/com/wdtt/client/update/AppUpdate.kt
+index db4538f..e1bc5a9 100644
+--- a/app/src/main/java/com/wdtt/client/update/AppUpdate.kt
++++ b/app/src/main/java/com/wdtt/client/update/AppUpdate.kt
+@@ -11,6 +11,7 @@ import java.io.File
+ import java.io.FileOutputStream
+ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.flow
++import kotlinx.coroutines.flow.flowOn
+ import kotlinx.coroutines.isActive
+ import kotlinx.coroutines.currentCoroutineContext
+ import android.content.Context
+@@ -21,8 +22,8 @@ const val UPDATE_CHECK_NEVER = -1
+ const val DEFAULT_UPDATE_CHECK_INTERVAL_HOURS = 12
+ 
+ private const val UPDATE_LOG_TAG = "qWDTT"
+-private const val GITHUB_OWNER = "makriq-org"
+-private const val GITHUB_REPO = "proxy-turn-vk-android"
++private const val GITHUB_OWNER = "aminmagamed738-cloud"
++private const val GITHUB_REPO = "graphite-vk"
+ private const val GITHUB_REPO_PATH = "$GITHUB_OWNER/$GITHUB_REPO"
+ private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/$GITHUB_REPO_PATH/releases?per_page=30"
+ private const val GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/$GITHUB_REPO_PATH/releases/latest"
+@@ -396,8 +397,9 @@ fun downloadUpdate(context: Context, downloadUrl: String, versionTag: String): F
+         // Clean up old updates
+         updatesDir.listFiles()?.forEach { it.delete() }
+         
+-        val apkFile = File(updatesDir, "qWDTT_$versionTag.apk")
++        val apkFile = File(updatesDir, "Graphite_${versionTag.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk")
+         
++        require(downloadUrl.startsWith("https://github.com/aminmagamed738-cloud/graphite-vk/releases/download/")) { "Недоверенный источник обновления" }
+         conn = URL(downloadUrl).openConnection() as HttpURLConnection
+         conn.requestMethod = "GET"
+         conn.connectTimeout = 15_000
+@@ -440,16 +442,20 @@ fun downloadUpdate(context: Context, downloadUrl: String, versionTag: String): F
+             }
+         }
+         
++        GraphiteUpdateSecurity.requireTrustedApk(context, apkFile)
+         emit(DownloadState.Finished(apkFile))
++    } catch (e: kotlinx.coroutines.CancellationException) {
++        throw e
+     } catch (e: Exception) {
+         emit(DownloadState.Error(e.message ?: "Unknown error"))
+     } finally {
+         conn?.disconnect()
+     }
+-}
++}.flowOn(Dispatchers.IO)
+ 
+ fun installApk(context: Context, apkFile: File) {
+     try {
++        GraphiteUpdateSecurity.requireTrustedApk(context, apkFile)
+         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+         val intent = Intent(Intent.ACTION_VIEW).apply {
+             setDataAndType(uri, "application/vnd.android.package-archive")
+diff --git a/app/src/main/java/com/wdtt/client/vk/VkAuthWebViewManager.kt b/app/src/main/java/com/wdtt/client/vk/VkAuthWebViewManager.kt
+index 2692d8d..81bf598 100644
+--- a/app/src/main/java/com/wdtt/client/vk/VkAuthWebViewManager.kt
++++ b/app/src/main/java/com/wdtt/client/vk/VkAuthWebViewManager.kt
+@@ -669,11 +669,7 @@ object VkAuthWebViewManager {
+                             error: SslError?
+                         ) {
+                             val host = error?.url?.let { Uri.parse(it).host }.orEmpty()
+-                            if (host.endsWith("vk.com") || host.endsWith("vk.ru") || host.endsWith("okcdn.ru")) {
+-                                handler?.proceed()
+-                            } else {
+-                                handler?.cancel()
+-                            }
++                            handler?.cancel() // Never bypass certificate validation for VK credentials.
+                         }
+                     }
+                     webChromeClient = WebChromeClient()
+@@ -952,7 +948,7 @@ object VkAuthWebViewManager {
+ 
+     /** URL входа: сначала мобильный vk.ru, затем десктопный (обход ошибок VK ID в WebView). */
+     fun loginStartUrl(attempt: Int): String = when (attempt) {
+-        0 -> "https://m.vk.ru/login"
++        0 -> "https://vk.ru/login"
+         1 -> "https://m.vk.ru/"
+         else -> "https://vk.ru/login"
+     }
+@@ -1338,6 +1334,12 @@ class VkAuthActivity : ComponentActivity() {
+                                             loginFlowAttempt
+                                         )
+ 
++                                        if(screenMode == VkAuthScreenMode.LOGIN && loginFlowAttempt == 0) {
++                                            settings.userAgentString = settings.userAgentString.replace("; wv", "").replace(" Mobile", "")
++                                            settings.useWideViewPort = true
++                                            settings.loadWithOverviewMode = true
++                                        }
++
+                                         addJavascriptInterface(object {
+                                             @JavascriptInterface
+                                             fun onDebugLog(message: String) {
+@@ -1427,11 +1429,7 @@ class VkAuthActivity : ComponentActivity() {
+                                                 error: SslError?
+                                             ) {
+                                                 val host = error?.url?.let { Uri.parse(it).host }.orEmpty()
+-                                                if (host.endsWith("vk.com") || host.endsWith("vk.ru") || host.endsWith("okcdn.ru")) {
+-                                                    handler?.proceed()
+-                                                } else {
+-                                                    handler?.cancel()
+-                                                }
++                                                handler?.cancel() // Never bypass certificate validation for VK credentials.
+                                             }
+                                         }
+                                         webChromeClient = object : WebChromeClient() {
+diff --git a/app/src/main/res/drawable/graphite_icon.xml b/app/src/main/res/drawable/graphite_icon.xml
+new file mode 100644
+index 0000000..e840742
+--- /dev/null
++++ b/app/src/main/res/drawable/graphite_icon.xml
+@@ -0,0 +1,14 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
++    <path android:fillColor="#15171C" android:pathData="M0,0H108V108H0Z" />
++    <path android:pathData="M54,20L84,37L84,71L54,88L24,71L24,37Z">
++        <aapt:attr name="android:fillColor">
++            <gradient android:startX="25" android:startY="22" android:endX="85" android:endY="86" android:type="linear">
++                <item android:offset="0" android:color="#FCFDFF" />
++                <item android:offset="0.43" android:color="#7B828F" />
++                <item android:offset="0.7" android:color="#DCE0E8" />
++                <item android:offset="1" android:color="#505764" />
++            </gradient>
++        </aapt:attr>
++    </path>
++    <path android:fillColor="#15171C" android:pathData="M54,36L70,45L40,63L40,45Z M54,59L70,68L70,58L62,54Z" />
++</vector>
+diff --git a/app/src/test/java/com/wdtt/client/GraphiteRfRulesTest.kt b/app/src/test/java/com/wdtt/client/GraphiteRfRulesTest.kt
+new file mode 100644
+index 0000000..689caa8
+--- /dev/null
++++ b/app/src/test/java/com/wdtt/client/GraphiteRfRulesTest.kt
+@@ -0,0 +1,22 @@
++package com.wdtt.client
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class GraphiteRfRulesTest {
++    @Test fun presetIsOffForEmptyConfig() { assertFalse(GraphiteRfRules.isEnabled("")) }
++    @Test fun presetIsEnabledAndDeduplicated() {
++        val once=GraphiteRfRules.apply("example.org",true)
++        assertTrue(GraphiteRfRules.isEnabled(once))
++        assertEquals(once,GraphiteRfRules.apply(once,true))
++        assertTrue(once.lines().contains("example.org"))
++    }
++    @Test fun unrelatedUserRulesSurviveToggle() {
++        val user="example.org\n10.0.0.0/8"
++        assertEquals(user,GraphiteRfRules.apply(GraphiteRfRules.apply(user,true),false))
++    }
++    @Test fun rulesAreDomainsNotWideRussianCidr() {
++        assertTrue(GraphiteRfRules.domains.all { !it.contains('/') && it.contains('.') })
++        assertEquals(GraphiteRfRules.domains.size,GraphiteRfRules.domains.distinct().size)
++    }
++}
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 614a4fd..2ef90b2 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -1,4 +1,4 @@
+ plugins {
+-    id("com.android.application") version "9.0.1" apply false
+-    id("org.jetbrains.kotlin.plugin.compose") version "2.1.20" apply false
++    id("com.android.application") version "9.5.3" apply false
++    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
+ }
+diff --git a/gradle.properties b/gradle.properties
+index 44d3097..6f2f0e7 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,3 +1,7 @@
+-org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8
++org.gradle.jvmargs=-Xmx1024m -Dfile.encoding=UTF-8
+ android.useAndroidX=true
+ android.nonTransitiveRClass=true
++
++org.gradle.workers.max=2
++kotlin.compiler.execution.strategy=in-process
++org.gradle.daemon=false
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 2e11132..fb5199d 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.1.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.3-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/scripts/build-go-lib.sh b/scripts/build-go-lib.sh
+index 63d5668..def0dc7 100755
+--- a/scripts/build-go-lib.sh
++++ b/scripts/build-go-lib.sh
+@@ -4,7 +4,7 @@ set -euo pipefail
+ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ GO_DIR="$ROOT_DIR/go_client"
+ ABI="${1:-arm64-v8a}"
+-API_LEVEL="${ANDROID_NATIVE_API_LEVEL:-21}"
++API_LEVEL="${ANDROID_NATIVE_API_LEVEL:-28}"
+ NDK_DIR="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+ GO_VERSION="$(go version | awk '{print $3}' | sed 's/^go//')"
+ 
+@@ -73,7 +73,7 @@ fi
+ echo "Refreshing Go checksums"
+ (
+   cd "$GO_DIR"
+-  go mod tidy -e
++  go mod download
+ )
+ 
+ OUT_DIR="$ROOT_DIR/app/src/main/jniLibs/$ABI"
+@@ -84,7 +84,7 @@ echo "Building $ABI -> $OUT_DIR/libclient.so"
+   cd "$GO_DIR"
+   if needs_checklinkname_flag; then
+     GOOS=android GOARCH="$GOARCH" CGO_ENABLED=1 CC="$CC" \
+-      go build -trimpath -ldflags=-checklinkname=0 -o "$OUT_DIR/libclient.so" .
++      go build -buildvcs=false -trimpath -ldflags="-s -w -checklinkname=0 -linkmode=external -extldflags=-Wl,-z,max-page-size=16384" -o "$OUT_DIR/libclient.so" .
+   else
+     GOOS=android GOARCH="$GOARCH" CGO_ENABLED=1 CC="$CC" \
+       go build -trimpath -o "$OUT_DIR/libclient.so" .
