@@ -1,0 +1,1 @@
+Captured from the signed release APK on an Android 36 emulator. No VK account was logged in. UI launch/navigation smoke test only; VPN transport, login and network recovery are NOT end-to-end validated.
