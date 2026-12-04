@@ -1,72 +1,49 @@
+UI:                 Ваш сервер        IPv4 или домен    56000    Порт TURN-туннеля        Пароль WDTT        Ссылки звонков · необязательно      Сохранить      Отмена   
+UI:                 Ваш сервер        IPv4 или домен    56000    Порт TURN-туннеля        Пароль WDTT        Ссылки звонков · необязательно      Сохранить      Отмена   
+UI:             GRAPHITE  VK / TURN     Настроить сервер       Настройки      Сервер    Диагностика    Потоки на звонок  4 · рекомендуется 4        Обновления  Проверять каждые 12 часов        Доступна v1.1.1    Обновить           Туннель Туннель       Маршруты Маршруты       Настройки Настройки   
+UI:             GRAPHITE  VK / TURN     Настроить сервер           Диагностика    Потоки на звонок  4 · рекомендуется 4        Обновления  Проверять каждые 12 часов        Доступна v1.1.1    Обновить    Graphite 1.0.0    Исходный код · GPLv3           Туннель Туннель       Маршруты Маршруты       Настройки Настройки   
+/sdcard/qa.png: 1 file pulled, 0 skipped. 25.0 MB/s (163455 bytes in 0.006s)
+UI:             GRAPHITE  VK / TURN     Настроить сервер           Диагностика    Потоки на звонок  4 · рекомендуется 4        Обновления  Проверять каждые 12 часов        Загрузка 22%    Проверка…    Graphite 1.0.0    Исходный код · GPLv3           Туннель Туннель       Маршруты Маршруты       Настройки Настройки   
+UI:             GRAPHITE  VK / TURN     Настроить сервер           Диагностика    Потоки на звонок  4 · рекомендуется 4        Обновления  Проверять каждые 12 часов        Готово к установке    Обновить    Graphite 1.0.0    Исходный код · GPLv3           Туннель Туннель       Маршруты Маршруты       Настройки Настройки   
+UI:           Open with                      Graphite              Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
+UI:           Open with                      Graphite        Package installer        Just once  Always 
 Traceback (most recent call last):
   File "<stdin>", line 8, in <module>
-  File "/home/runner/work/graphite-vk/graphite-vk/project/tooling/graphite_update_smoke_111.py", line 46, in legacy_update
-    clean_install(apk);wait_text('Ваш сервер');assert tap('Отмена');assert tap('Настройки');wait_text('Graphite 1.0.0');shot('06-legacy-before-update');assert tap('Обновить')
-    ~~~~~~~~~~~~~^^^^^
-  File "/home/runner/work/graphite-vk/graphite-vk/project/tooling/graphite_update_smoke_111.py", line 35, in clean_install
-    subprocess.run(['adb','uninstall',PKG],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.14/subprocess.py", line 555, in run
-    with Popen(*popenargs, **kwargs) as process:
-         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.14/subprocess.py", line 1039, in __init__
-    self._execute_child(args, executable, preexec_fn, close_fds,
-    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-                        pass_fds, cwd, env,
-                        ^^^^^^^^^^^^^^^^^^^
-    ...<5 lines>...
-                        gid, gids, uid, umask,
-                        ^^^^^^^^^^^^^^^^^^^^^^
-                        start_new_session, process_group)
-                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.14/subprocess.py", line 1990, in _execute_child
-    raise child_exception_type(errno_num, err_msg, err_filename)
-FileNotFoundError: [Errno 2] No such file or directory: 'adb'
+  File "/home/runner/work/graphite-vk/graphite-vk/project/tooling/graphite_update_smoke_111.py", line 58, in legacy_update
+    assert installer,'Package installer did not open'
+           ^^^^^^^^^
+AssertionError: Package installer did not open
+/sdcard/qa.png: 1 file pulled, 0 skipped. 42.2 MB/s (108601 bytes in 0.002s)
+
+Fri Dec  4 16:05:45 UTC 2026
+
 Traceback (most recent call last):
   File "<stdin>", line 8, in <module>
-  File "/home/runner/work/graphite-vk/graphite-vk/project/tooling/graphite_update_smoke_111.py", line 46, in legacy_update
-    clean_install(apk);wait_text('Ваш сервер');assert tap('Отмена');assert tap('Настройки');wait_text('Graphite 1.0.0');shot('06-legacy-before-update');assert tap('Обновить')
-    ~~~~~~~~~~~~~^^^^^
-  File "/home/runner/work/graphite-vk/graphite-vk/project/tooling/graphite_update_smoke_111.py", line 35, in clean_install
-    subprocess.run(['adb','uninstall',PKG],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.14/subprocess.py", line 555, in run
-    with Popen(*popenargs, **kwargs) as process:
-         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.14/subprocess.py", line 1039, in __init__
-    self._execute_child(args, executable, preexec_fn, close_fds,
-    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-                        pass_fds, cwd, env,
-                        ^^^^^^^^^^^^^^^^^^^
-    ...<5 lines>...
-                        gid, gids, uid, umask,
-                        ^^^^^^^^^^^^^^^^^^^^^^
-                        start_new_session, process_group)
-                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.14/subprocess.py", line 1990, in _execute_child
-    raise child_exception_type(errno_num, err_msg, err_filename)
-FileNotFoundError: [Errno 2] No such file or directory: 'adb'
-
-During handling of the above exception, another exception occurred:
-
-Traceback (most recent call last):
-  File "<stdin>", line 11, in <module>
-  File "/home/runner/work/graphite-vk/graphite-vk/project/tooling/graphite_update_smoke_111.py", line 31, in shot
-    subprocess.run(['adb','shell','screencap','-p','/sdcard/qa.png'],check=True,timeout=20)
-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.14/subprocess.py", line 555, in run
-    with Popen(*popenargs, **kwargs) as process:
-         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.14/subprocess.py", line 1039, in __init__
-    self._execute_child(args, executable, preexec_fn, close_fds,
-    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-                        pass_fds, cwd, env,
-                        ^^^^^^^^^^^^^^^^^^^
-    ...<5 lines>...
-                        gid, gids, uid, umask,
-                        ^^^^^^^^^^^^^^^^^^^^^^
-                        start_new_session, process_group)
-                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.14/subprocess.py", line 1990, in _execute_child
-    raise child_exception_type(errno_num, err_msg, err_filename)
-FileNotFoundError: [Errno 2] No such file or directory: 'adb'
+  File "/home/runner/work/graphite-vk/graphite-vk/project/tooling/graphite_update_smoke_111.py", line 58, in legacy_update
+    assert installer,'Package installer did not open'
+           ^^^^^^^^^
+AssertionError: Package installer did not open
