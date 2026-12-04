@@ -35,7 +35,7 @@ jobs:
           }
           trap fail ERR
           curl -fL --retry 2 --max-time 90 https://sitting-infectious-innocent-rebecca.trycloudflare.com/Graphite-1.1.1-source-patch.zip -o /tmp/source111.zip
-          echo 'aab4cd7aa3646bd5c3ac19a9674bb5e5fb06b8d11ffc7452eb556b1456a520bd  /tmp/source111.zip' | sha256sum -c -
+          echo '29abd619ceebd817271e24adf78fcfdfcdc8a6729b126f40a89af1f56bfe0d0f  /tmp/source111.zip' | sha256sum -c -
           python3 - <<'PY'
           import zipfile,pathlib
           with zipfile.ZipFile('/tmp/source111.zip') as z:
