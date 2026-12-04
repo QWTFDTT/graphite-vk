@@ -41,7 +41,15 @@ class GraphiteConfig private constructor(context: Context) {
 }
 
 object GraphiteHttps {
+    private val clients=object:LinkedHashMap<String,OkHttpClient>(8,0.75f,true) {
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,OkHttpClient>?):Boolean=size>8
+    }
+    @Synchronized
     fun client(pin:String?):OkHttpClient {
+        val key=pin.orEmpty()
+        return clients.getOrPut(key){buildClient(pin)}
+    }
+    private fun buildClient(pin:String?):OkHttpClient {
         val builder=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS)
             .callTimeout(35,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false)
         if(!pin.isNullOrBlank()) {
@@ -77,7 +85,7 @@ object GraphiteSubscriptions {
                 val fragment=uri.encodedFragment.orEmpty()
                 val pin=Uri.parse("https://local.invalid/?$fragment").getQueryParameter("pin")
                 val clean=uri.buildUpon().fragment(null).build().toString()
-                GraphiteHttps.client(pin).newCall(Request.Builder().url(clean).header("Accept","application/json").build()).execute().use {response->
+                GraphiteHttps.client(pin).newCall(Request.Builder().url(clean).header("Accept","application/json").build()).awaitGraphiteResponse().use {response->
                     require(response.isSuccessful){if(response.code==410)"Подписка истекла или отключена" else "Подписка недоступна: HTTP ${response.code}"}
                     val source=response.body.byteStream();val buffer=ByteArray(8192);val output=ByteArrayOutputStream()
                     while(true){val n=source.read(buffer);if(n<0)break;require(output.size()+n<=262144){"Подписка слишком большая"};output.write(buffer,0,n)}
@@ -109,10 +117,17 @@ object GraphiteCallPool {
         val cfg=GraphiteConfig.get(context);val store=SettingsStore(context)
         val desired=cfg.calls.value
         val dead=TunnelManager.endedVkHashes.value.toSet()
-        val old=store.vkHashes.first().split(',').map{it.trim()}.filter{it.isNotBlank()&&it !in dead}.distinct().take(desired)
+        val saved=store.vkHashes.first()
+        val old=retainedGraphiteCalls(saved,dead,desired)
         val fresh=if(forceRenew)emptyList() else old
         val needed=(desired-fresh.size).coerceAtLeast(0)
-        if(needed==0)return@withLock Result.success(fresh.size)
+        // Persist trimming even when no new calls are needed; otherwise dead or
+        // excess calls survive forever and are passed back to the tunnel.
+        if(needed==0){
+            val retained=fresh.joinToString(",")
+            if(saved!=retained)store.save(store.peer.first(),retained,"",cfg.workers.value,"udp",9000)
+            return@withLock Result.success(fresh.size)
+        }
         val result=VkCallHashGenerator.generateHashes(context,needed)
         return@withLock result.map {generated->
             val all=(fresh+generated).distinct().take(desired)

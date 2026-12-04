@@ -201,6 +201,14 @@ const (
 //
 //	[V=2,P=1,X=0,CC=0 | PT | SeqNum | Timestamp | SSRC | encrypted_payload | padding | padLen]
 func obfsWrapPacket(key, payload []byte, cfg *ObfsConfig, state *ObfsState) ([]byte, error) {
+	return obfsWrapPacketInto(nil, key, payload, cfg, state)
+}
+
+// obfsWrapPacketInto reuses caller-owned scratch space. The returned bytes must
+// be sent synchronously before the next use of dst. Packet format, nonce
+// generation, authentication and padding are identical to obfsWrapPacket.
+// dst must not overlap payload.
+func obfsWrapPacketInto(dst, key, payload []byte, cfg *ObfsConfig, state *ObfsState) ([]byte, error) {
 	if len(key) != wrapKeyLen {
 		return nil, fmt.Errorf("obfs: key must be %d bytes (got %d)", wrapKeyLen, len(key))
 	}
@@ -234,7 +242,12 @@ func obfsWrapPacket(key, payload []byte, cfg *ObfsConfig, state *ObfsState) ([]b
 
 	// Allocate output: header + payload + AEAD tag + padTotal
 	outLen := headerLen + len(payload) + chacha20poly1305.Overhead + padTotal
-	out := make([]byte, outLen)
+	var out []byte
+	if cap(dst) >= outLen {
+		out = dst[:outLen]
+	} else {
+		out = make([]byte, outLen)
+	}
 
 	// RTP Header (12 bytes, no extension).
 	// Byte 0 bit layout: V(2) P(1) X(1) CC(4) — masks 0xC0/0x20/0x10/0x0F.

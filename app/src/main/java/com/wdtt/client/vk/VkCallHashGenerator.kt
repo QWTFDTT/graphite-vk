@@ -16,6 +16,14 @@ object VkCallHashGenerator {
     private const val VK_CLIENT_ID = "6287487"
     private const val API_VERSION = "5.199"
     private const val REDIRECT_URI = "https://oauth.vk.com/blank.html"
+    private val apiClient=OkHttpClient.Builder()
+        .dns(AppDnsResolver.okHttpDns)
+        .connectTimeout(20,TimeUnit.SECONDS)
+        .readTimeout(20,TimeUnit.SECONDS)
+        .callTimeout(30,TimeUnit.SECONDS)
+        .build()
+    private val authorizeClient=apiClient.newBuilder()
+        .followRedirects(false).followSslRedirects(false).build()
 
     suspend fun generateHashes(context: Context, count: Int = 1): Result<List<String>> = withContext(Dispatchers.IO) {
         if (!VkAuthWebViewManager.hasVkSessionCookie()) {
@@ -88,20 +96,17 @@ object VkCallHashGenerator {
 
     private data class HttpHop(val token: String? = null, val nextUrl: String? = null)
 
-    private fun obtainAccessTokenViaHttp(context: Context): String? {
+    private suspend fun obtainAccessTokenViaHttp(context: Context): String? {
         val cookieHeader = VkAuthWebViewManager.buildVkCookieHeader()
         if (cookieHeader.isBlank()) return null
 
-        val client = OkHttpClient.Builder()
-            .followRedirects(false)
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .build()
+        val client = authorizeClient
         val ua = WebSettings.getDefaultUserAgent(context)
         var url = buildAuthorizeUrl()
 
         // Без non-local return из use/let/repeat — иначе ART VerifyError на части устройств.
         for (step in 0 until 12) {
+            require(isTrustedVkAuthUrl(url)){"VK вернул недопустимый адрес авторизации"}
             val request = Request.Builder()
                 .url(url)
                 .header("Cookie", cookieHeader)
@@ -110,7 +115,7 @@ object VkCallHashGenerator {
                 .get()
                 .build()
 
-            val hop = client.newCall(request).execute().use { response ->
+            val hop = client.newCall(request).awaitGraphiteResponse().use { response ->
                 parseAuthorizeResponse(response)
             }
 
@@ -128,7 +133,7 @@ object VkCallHashGenerator {
         val fromLocation = extractAccessToken(location)
         if (fromLocation != null) return HttpHop(token = fromLocation)
 
-        if (location.isNotBlank()) return HttpHop(nextUrl = location)
+        if (location.isNotBlank()) return HttpHop(nextUrl = response.request.url.resolve(location)?.toString())
         if (!response.isSuccessful) return HttpHop()
 
         val body = response.body?.string().orEmpty()
@@ -169,7 +174,7 @@ object VkCallHashGenerator {
             ?.takeIf { it.isNotBlank() }
     }
 
-    private fun startCall(accessToken: String): String? {
+    private suspend fun startCall(accessToken: String): String? {
         val url = HttpUrl.Builder()
             .scheme("https")
             .host("api.vk.ru")
@@ -178,12 +183,9 @@ object VkCallHashGenerator {
             .addQueryParameter("v", API_VERSION)
             .build()
 
-        val client = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .build()
+        val client = apiClient
 
-        val body = client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+        val body = client.newCall(Request.Builder().url(url).get().build()).awaitGraphiteResponse().use { response ->
             response.body?.string().orEmpty()
         }
         if (body.isBlank()) return null

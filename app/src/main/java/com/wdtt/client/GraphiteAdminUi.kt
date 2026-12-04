@@ -51,7 +51,6 @@ fun GraphiteAdminPage() {
     val ctx=LocalContext.current;val scope=rememberCoroutineScope();val store=remember{ServersStore(ctx)}
     val servers by store.servers.collectAsStateWithLifecycle(emptyList())
     var selected by remember{mutableStateOf<ManagedServer?>(null)}
-    var loaded by remember{mutableStateOf(false)}
     var wizard by remember{mutableStateOf(false)};var inspected by remember{mutableStateOf<GraphiteServerState?>(null)}
     var busy by remember{mutableStateOf(false)};var status by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
     var entries by remember{mutableStateOf<List<AdminApiClient.AdminPassword>>(emptyList())}
@@ -63,8 +62,10 @@ fun GraphiteAdminPage() {
             is AdminApiClient.Result.Failure->error=r.message
         };busy=false
     }}
-    LaunchedEffect(Unit){store.servers.first();loaded=true}
-    LaunchedEffect(servers,loaded){if(selected==null&&servers.isNotEmpty())selected=servers.first();if(loaded&&servers.isEmpty())wizard=true}
+    LaunchedEffect(store){store.migrateLegacyServerIfNeeded()}
+    LaunchedEffect(servers){
+        selected=servers.firstOrNull{it.id==selected?.id}?:servers.firstOrNull()
+    }
     LaunchedEffect(selected?.id,selected?.adminApiToken){selected?.takeIf{it.adminApiToken.isNotBlank()&&it.adminCertPin.isNotBlank()}?.let{refresh(it)}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Админка",style=MaterialTheme.typography.headlineLarge)
@@ -153,7 +154,7 @@ private fun GraphiteAccessDialog(server:ManagedServer,entry:AdminApiClient.Admin
             val hashes=(existing+fresh).take(calls.toInt()).joinToString(",")
             GraphiteAdminApi.save(server,entry?.password,label,hashes,calls.toInt(),workers.toInt(),devices.toInt(),days.toInt()).getOrThrow()
             onSaved()
-        }catch(e:CancellationException){throw e}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось сохранить пользователя"}finally{busy=false}
+        }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось сохранить пользователя"}finally{busy=false}
     }}){Text(if(entry==null)"Создать подписку" else "Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Отмена")}})
 }
 
