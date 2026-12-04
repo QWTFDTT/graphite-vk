@@ -13,7 +13,7 @@ try:
  assert 'Потоки на звонок' not in ui.texts()
  assert ui.tap('Режим: пользователь');assert ui.tap('Я администратор');ui.wait_text('Админка');ui.shot('05-admin-home')
  assert 'Свой VPS' not in ui.texts(),'VPS wizard opened automatically'
- assert ui.tap('Подключить VPS');ui.wait_text('Свой VPS');ui.shot('06-explicit-admin-setup')
+ assert ui.tap('Подключить сервер');ui.wait_text('Свой VPS');ui.shot('06-explicit-admin-setup')
  assert ui.tap('Закрыть');assert ui.tap('Настройки');assert ui.tap('Админка');time.sleep(2)
  assert 'Свой VPS' not in ui.texts(),'VPS wizard reopened on tab return'
  ui.shot('07-no-wizard-reopen')
