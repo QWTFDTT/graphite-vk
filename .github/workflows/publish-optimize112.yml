@@ -59,7 +59,9 @@ jobs:
               assert actual==item['sha256'],'Checksum mismatch'
               signature=subprocess.check_output([str(tools/'apksigner'),'verify','--verbose','--print-certs',str(target)],text=True)
               print(signature,flush=True)
-              assert 'Signer #1 certificate SHA-256 digest: '+expected in signature,'Certificate mismatch'
+              digests=re.findall(r'^.*certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$',signature,re.M)
+              assert digests and {x.lower() for x in digests}=={expected},'Certificate mismatch'
+              assert re.search(r'^Number of signers:\s*1\s*$',signature,re.M),'Unexpected signer count'
               info=subprocess.check_output([str(tools/'aapt'),'dump','badging',str(target)],text=True)
               print(info.splitlines()[0],flush=True)
               assert "package: name='net.graphite.vk' versionCode='4' versionName='1.1.2'" in info,'Package/version mismatch'
