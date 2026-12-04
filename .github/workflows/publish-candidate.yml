@@ -1,0 +1,77 @@
+name: Publish Graphite 1.1.0 candidate
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-candidate.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: graphite-candidate
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify signed artifacts and publish explicitly as prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/aminmagamed738-cloud/graphite-vk.git project
+          cd project
+          python3 - <<'PY'
+          import urllib.request,hashlib,pathlib,zipfile,subprocess,os,re
+          base='https://spelling-poet-creates-sydney.trycloudflare.com/'
+          def fetch(name,digest,limit):
+              dst=pathlib.Path('/tmp')/name
+              with urllib.request.urlopen(base+name,timeout=90) as src,open(dst,'wb') as out:
+                  total=0
+                  while chunk:=src.read(1048576):
+                      total+=len(chunk);assert total<=limit;out.write(chunk)
+              assert hashlib.sha256(dst.read_bytes()).hexdigest()==digest,name
+              return dst
+          source=fetch('Graphite-1.1.0-source-patch.zip','010f18b513b5764b634a466563dd389236946fdb4e5284a22ef2b8129e446859',2097152)
+          with zipfile.ZipFile(source) as z:
+              for name in z.namelist():
+                  assert name.startswith(('app/','server/')) and '..' not in pathlib.PurePosixPath(name).parts
+                  assert not name.endswith(('.jks','.keystore','local.properties'))
+              z.extractall('.')
+          out=pathlib.Path('candidate-assets');out.mkdir(exist_ok=True)
+          items={
+              'Graphite-1.1.0-arm64-v8a.apk':'314a330d3c47ad7b4a1b69fceedcf4bc6ab187db08a9f4762f812b7f05b39c20',
+              'Graphite-1.1.0-armeabi-v7a.apk':'444e77a2d1534963bab42f07ecaad7fb50f33bc723886a7adcec93a46ffd7c2b',
+              'Graphite-1.1.0-universal.apk':'e3270f4b043378f4f29d3ac9e3f301891a4d50a44e50c5da74cb03cd543ef9ad',
+              'Graphite-1.1.0-x86_64.apk':'5a1859b59e414f7d22d36f860838ce0a76250478abdf9712bde62bea4efd7e1d'}
+          roots=list(pathlib.Path(os.environ.get('ANDROID_HOME','/usr/local/lib/android/sdk')).glob('build-tools/*/apksigner'));assert roots
+          signer=str(sorted(roots)[-1])
+          for name,digest in items.items():
+              p=fetch(name,digest,67108864)
+              report=subprocess.check_output([signer,'verify','--verbose','--print-certs',str(p)],text=True)
+              assert '4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c' in re.sub('[^0-9a-f]','',report.lower())
+              p.rename(out/name)
+          (out/'SHA256SUMS.txt').write_text(''.join(d+'  '+n+'\n' for n,d in items.items()))
+          pathlib.Path('RELEASE-NOTES-1.1.0.md').write_text('''# Graphite 1.1.0 — предварительная сборка
+
+          Один APK: выбор Пользователь / Администратор, личные HTTPS-подписки, SSH-подключение VPS, админка пользователей, выбор числа звонков и потоков, заметные состояния VPN. Android 9+; обновление поверх 1.0.0 тем же ключом.
+
+          Важно: сборка, подпись и автоматические тесты проверены. Новые экраны 1.1.0 ещё не проверены на эмуляторе/телефоне; реальное подключение VK и восстановление сети не проверены автором выпуска. Это НЕ стабильный релиз.
+
+          Нужна официальная авторизация VK. Подписка не содержит SSH-данные, административный токен или VK cookies. В адаптере существующего WDTT число звонков/потоков является клиентской настройкой, а не жёсткой серверной квотой; один доступ привязан к одному устройству. Новый сервер дополнительно ограничивает число аутентифицированных воркеров. Увеличение числа звонков не гарантирует увеличение скорости.
+
+          Известно к доработке: проверить запуск из сохранённой подписки без доступного HTTPS-сервера, автоматическую замену завершённых звонков, сценарии отмены/переподключения и установщик на чистом VPS. Стабильная версия 1.0.0 сохранена.
+          ''')
+          readme=pathlib.Path('README.md')
+          old=readme.read_text()
+          if '## Предварительная версия 1.1.0' not in old:
+              readme.write_text('## Предварительная версия 1.1.0\n\n[Скачать APK и контрольные суммы](https://github.com/aminmagamed738-cloud/graphite-vk/releases/tag/v1.1.0). Это тестовый выпуск: прочитайте ограничения в описании релиза. Стабильная 1.0.0 остаётся доступной.\n\n'+old)
+          PY
+          git config user.name graphite-release-bot
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add app/build.gradle.kts app/src/main/java/com/wdtt/client/Graphite*.kt app/src/main/java/com/wdtt/client/servers/AdminApiClient.kt app/src/main/assets/graphite_gateway.py app/src/main/assets/install_graphite_control.sh server README.md RELEASE-NOTES-1.1.0.md
+          git diff --cached --quiet || git commit -m 'Add Graphite 1.1.0 roles, subscriptions and VPS administration candidate'
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          if ! gh release view v1.1.0 >/dev/null 2>&1; then gh release create v1.1.0 --prerelease --target main --title 'Graphite 1.1.0 — предварительная сборка' --notes-file RELEASE-NOTES-1.1.0.md; fi
+          gh release upload v1.1.0 candidate-assets/* --clobber
