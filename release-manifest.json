@@ -1,0 +1,27 @@
+{
+  "tag": "v1.0.0",
+  "title": "Graphite 1.0.0 — первая подписанная сборка",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "artifacts": [
+    {
+      "name": "Graphite-1.0.0-arm64-v8a.apk",
+      "sha256": "bee48be3d16f9f251c27eee25db111589fd24cc5920c6154d4af34faf72639c0",
+      "url": "https://obj-geneva-expenditures-cassette.trycloudflare.com/Graphite-1.0.0-arm64-v8a.apk"
+    },
+    {
+      "name": "Graphite-1.0.0-armeabi-v7a.apk",
+      "sha256": "1027e6ec929540f501fd21f5db1fe291506c02ec0e81f05c15b22b6e5d1f6fda",
+      "url": "https://obj-geneva-expenditures-cassette.trycloudflare.com/Graphite-1.0.0-armeabi-v7a.apk"
+    },
+    {
+      "name": "Graphite-1.0.0-universal.apk",
+      "sha256": "b4a3bfd058dc484dc044f631ceefc096c32e16957041676eba899cdc09b62b85",
+      "url": "https://obj-geneva-expenditures-cassette.trycloudflare.com/Graphite-1.0.0-universal.apk"
+    },
+    {
+      "name": "Graphite-1.0.0-x86_64.apk",
+      "sha256": "9670daca52098175759c00a09d1c5b9e1dcb0ba5e4a9c3af139f7602c3d16c90",
+      "url": "https://obj-geneva-expenditures-cassette.trycloudflare.com/Graphite-1.0.0-x86_64.apk"
+    }
+  ]
+}
