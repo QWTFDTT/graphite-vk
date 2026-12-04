@@ -52,3 +52,76 @@ jobs:
               subprocess.run(['gh','release','create',m['tag'],'--target','main','--title',m['title'],'--notes-file','RELEASE-NOTES.md'],check=True)
           subprocess.run(['gh','release','upload',m['tag'],*[str(p) for p in out.iterdir()],'--clobber'],check=True)
           PY
+  android-smoke:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Launch the signed APK and capture real Android screens
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/aminmagamed738-cloud/graphite-vk.git project
+          cd project
+          TAG=$(python3 -c 'import json;print(json.load(open("release-manifest.json"))["tag"])')
+          gh release download "$TAG" --pattern '*universal.apk' --dir /tmp/graphite-apk
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager 'emulator' 'system-images;android-36;google_apis;x86_64' > /tmp/sdk.log 2>&1
+          echo no | avdmanager create avd --force --name graphite --package 'system-images;android-36;google_apis;x86_64' --device pixel_2
+          sudo chmod 666 /dev/kvm
+          emulator -avd graphite -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 > /tmp/emulator.log 2>&1 &
+          adb wait-for-device
+          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install -r -g /tmp/graphite-apk/*universal.apk
+          adb logcat -c
+          adb shell am start -W -n net.graphite.vk/com.wdtt.client.MainActivity
+          sleep 6
+          mkdir -p docs/screenshots
+          python3 - <<'PY'
+          import subprocess,time,xml.etree.ElementTree as E,re,pathlib
+          def adb(*args):return subprocess.check_output(['adb',*args],text=True)
+          def tree():
+              adb('shell','uiautomator','dump','/sdcard/graphite.xml')
+              return E.fromstring(adb('shell','cat','/sdcard/graphite.xml'))
+          def tap_text(text):
+              for n in tree().iter('node'):
+                  if n.get('text')==text or n.get('content-desc')==text:
+                      a=list(map(int,re.findall(r'\d+',n.get('bounds'))))
+                      adb('shell','input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2));time.sleep(2);return True
+              return False
+          def shot(name):
+              subprocess.run(['adb','shell','screencap','-p','/sdcard/graphite.png'],check=True)
+              subprocess.run(['adb','pull','/sdcard/graphite.png','docs/screenshots/'+name+'.png'],check=True)
+          for _ in range(4):
+              t=tree();joined=' '.join((n.get('text','')+' '+n.get('content-desc','')) for n in t.iter('node'))
+              if 'Ваш сервер' in joined:
+                  shot('01-server');tap_text('Отмена');break
+              if 'GRAPHITE' in joined:break
+              adb('shell','input','keyevent','4');time.sleep(2)
+          t=tree();assert any(n.get('text')=='GRAPHITE' for n in t.iter('node')),'Graphite screen did not appear'
+          shot('02-tunnel')
+          assert tap_text('Маршруты'),'Routing navigation not found'
+          time.sleep(3);shot('03-routing')
+          t=tree()
+          for n in t.iter('node'):
+              if n.get('text')=='Системные':
+                  a=list(map(int,re.findall(r'\d+',n.get('bounds'))));adb('shell','input','tap','990',str((a[1]+a[3])//2));break
+          time.sleep(2);shot('04-app-icons')
+          assert tap_text('Настройки'),'Settings navigation not found'
+          shot('05-settings')
+          crash=adb('logcat','-d','-s','AndroidRuntime:E')
+          assert 'FATAL EXCEPTION' not in crash,crash
+          pathlib.Path('docs/screenshots/README.md').write_text('Captured from the signed release APK on an Android 36 emulator. No VK account was logged in. UI launch/navigation smoke test only; VPN transport, login and network recovery are NOT end-to-end validated.\n')
+          PY
+          adb emu kill || true
+          git config user.name 'graphite-ui-check-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/screenshots
+          git diff --cached --quiet || git commit -m 'Capture actual signed APK screens and Android navigation smoke check'
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
