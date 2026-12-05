@@ -2,7 +2,7 @@
 
 Android-клиент: **WireGuard поверх VK TURN / DTLS**, свой VPS и управление доступом по личным подпискам. Открытый код, GPL-3.0.
 
-**[Скачать APK 1.2.4](https://github.com/aminmagamed738-cloud/graphite-vk/releases/tag/v1.2.4)** · [Что изменилось](https://github.com/aminmagamed738-cloud/graphite-vk/blob/fix/stability-1.2.4/RELEASE-NOTES-1.2.4.md) · [Проверки Android](https://github.com/aminmagamed738-cloud/graphite-vk/blob/fix/stability-1.2.4/docs/qa/1.2.4/README.md) · [Сообщить о проблеме](https://github.com/aminmagamed738-cloud/graphite-vk/issues)
+**[Скачать APK 1.2.4](https://github.com/QWTFDTT/graphite-vk/releases/tag/v1.2.4)** · [Что изменилось](https://github.com/QWTFDTT/graphite-vk/blob/fix/stability-1.2.4/RELEASE-NOTES-1.2.4.md) · [Проверки Android](https://github.com/QWTFDTT/graphite-vk/blob/fix/stability-1.2.4/docs/qa/1.2.4/README.md) · [Сообщить о проблеме](https://github.com/QWTFDTT/graphite-vk/issues)
 
 > Для большинства телефонов подойдёт **universal.apk**. Обновляйте поверх установленного Graphite, не удаляя приложение. Основной выпуск — **1.2.4**. Тесты не заменяют проверку вашего телефона и сети.
 
@@ -49,9 +49,9 @@ VK TURN / DTLS → WireGuard → выход через VPS
 
 Больше звонков не означает линейного прироста скорости. Результат зависит от сети и CPU телефона, качества путей TURN, потерь, задержек и ограничений VK. Новый прирост скорости на физическом Android для 1.2.4 не заявляется.
 
-- [Предыдущие измерения и исправление ACK](https://github.com/aminmagamed738-cloud/graphite-vk/blob/fix/stability-1.2.4/docs/performance/2026-12-05-deep-tests.md)
-- [Очереди, отмена и экспериментальный QoS](https://github.com/aminmagamed738-cloud/graphite-vk/blob/fix/stability-1.2.4/docs/performance/2026-12-05-queue-qos.md)
-- [Оставшаяся приёмка и известные ограничения](https://github.com/aminmagamed738-cloud/graphite-vk/issues/7)
+- [Предыдущие измерения и исправление ACK](https://github.com/QWTFDTT/graphite-vk/blob/fix/stability-1.2.4/docs/performance/2026-12-05-deep-tests.md)
+- [Очереди, отмена и экспериментальный QoS](https://github.com/QWTFDTT/graphite-vk/blob/fix/stability-1.2.4/docs/performance/2026-12-05-queue-qos.md)
+- [Оставшаяся приёмка и известные ограничения](https://github.com/QWTFDTT/graphite-vk/issues/7)
 
 Shared-relay, reorder и экспериментальный QoS выключены по умолчанию. Шифрование, аутентификация и защита WireGuard от повторов сохраняются. **Гарантировать отсутствие блокировок VK нельзя.** CAPTCHA/подтверждения не обходятся, агрессивное пересоздание звонков не включено.
 
