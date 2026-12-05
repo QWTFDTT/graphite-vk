@@ -22,7 +22,7 @@ const val UPDATE_CHECK_NEVER = -1
 const val DEFAULT_UPDATE_CHECK_INTERVAL_HOURS = 12
 
 private const val UPDATE_LOG_TAG = "qWDTT"
-private const val GITHUB_OWNER = "aminmagamed738-cloud"
+private const val GITHUB_OWNER = "QWTFDTT"
 private const val GITHUB_REPO = "graphite-vk"
 private const val GITHUB_REPO_PATH = "$GITHUB_OWNER/$GITHUB_REPO"
 private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/$GITHUB_REPO_PATH/releases?per_page=30"
