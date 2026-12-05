@@ -133,7 +133,12 @@ object GraphiteServerVkAdmin {
             body?:error("Неверный ответ сервера")
         }
     }
-    suspend fun status(server:ManagedServer):Boolean=request(server,"status").optBoolean("configured")
+    data class SessionStatus(val configured:Boolean,val needsReauth:Boolean,val retryAfter:Int)
+    suspend fun sessionStatus(server:ManagedServer):SessionStatus {
+        val state=request(server,"status")
+        return SessionStatus(state.optBoolean("configured"),state.optBoolean("needsReauth"),state.optInt("retryAfter",0))
+    }
+    suspend fun status(server:ManagedServer):Boolean=sessionStatus(server).configured
     suspend fun saveSession(context:Context,server:ManagedServer){
         VkAccountSetup.enableAndLogin(context).getOrThrow()
         val form=withContext(Dispatchers.Main){

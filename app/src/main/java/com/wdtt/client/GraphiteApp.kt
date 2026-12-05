@@ -70,8 +70,8 @@ private fun GraphiteRoot(store:SettingsStore) {
     val scope=rememberCoroutineScope()
     val cfg=remember{GraphiteConfig.get(ctx)}
     val mode by cfg.role.collectAsStateWithLifecycle()
-    val pager=rememberPagerState(pageCount={if(mode=="admin")4 else 3})
-    LaunchedEffect(mode){if(mode=="admin")pager.scrollToPage(3) else if(pager.currentPage>2)pager.scrollToPage(0)}
+    val pager=rememberPagerState(pageCount={3})
+    LaunchedEffect(mode){pager.scrollToPage(0)}
     val autoInterval by store.updateCheckIntervalHours.collectAsStateWithLifecycle(12)
     var autoUpdate by remember { mutableStateOf<AppReleaseInfo?>(null) }
     LaunchedEffect(autoInterval) {
@@ -104,14 +104,13 @@ private fun GraphiteRoot(store:SettingsStore) {
                     Text("GRAPHITE",style=MaterialTheme.typography.titleMedium,letterSpacing=3.sp)
                     Spacer(Modifier.weight(1f))
                     Text("VK / TURN",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    IconButton(onClick={setup=true}) { Icon(Icons.Outlined.Tune,"Настроить сервер") }
+                    IconButton(onClick={scope.launch{pager.animateScrollToPage(2)}}) { Icon(Icons.Outlined.Tune,"Настройки приложения") }
                 }
                 HorizontalPager(pager,modifier=Modifier.weight(1f),verticalAlignment=Alignment.Top) { page ->
                     when(page) {
-                        0 -> TunnelPage(store,onSetup={setup=true})
+                        0 -> if(mode=="admin") GraphiteAdminPage() else TunnelPage(store,onSetup={setup=true})
                         1 -> RoutingPage(store)
                         2 -> SettingsPage(store,onLogs={logs=true},onSetup={setup=true})
-                        3 -> GraphiteAdminPage()
                     }
                 }
             }
@@ -152,8 +151,8 @@ private fun GraphiteMark(modifier:Modifier=Modifier) {
 
 @Composable
 private fun GraphiteDock(admin:Boolean,page:Int,onPage:(Int)->Unit,modifier:Modifier=Modifier) {
-    val icons=listOf(Icons.Outlined.PowerSettingsNew,Icons.Outlined.AltRoute,Icons.Outlined.Tune)+(if(admin)listOf(Icons.Outlined.AdminPanelSettings)else emptyList())
-    val labels=listOf("VPN","Маршруты","Настройки")+(if(admin)listOf("Админка")else emptyList())
+    val icons=listOf(if(admin)Icons.Outlined.AdminPanelSettings else Icons.Outlined.PowerSettingsNew,Icons.Outlined.AltRoute,Icons.Outlined.Tune)
+    val labels=listOf(if(admin)"Админка" else "VPN","Маршруты","Настройки")
     val position by animateFloatAsState(page.toFloat(),spring(dampingRatio=.82f,stiffness=360f),label="dock")
     BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=10.dp)
         .clip(RoundedCornerShape(32.dp))
@@ -257,44 +256,6 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
             Metric("Потоки",if(running)workers.toString() else "—",Modifier.weight(1f))
         }
         Spacer(Modifier.height(16.dp))
-        if(role=="admin")GraphitePanel {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Icon(Icons.Outlined.AccountCircle,null,Modifier.size(32.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Аккаунт VK",style=MaterialTheme.typography.titleMedium)
-                    Text(if(loggedIn)"Подключён" else "Войдите для работы туннеля",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(enabled=!loginBusy,onClick={
-                    loginBusy=true
-                    TunnelManager.scope.launch(Dispatchers.Main) {
-                        try {
-                            val result=VkAccountSetup.enableAndLogin(ctx)
-                            loggedIn=VkAuthWebViewManager.hasVkSessionCookie()
-                            result.exceptionOrNull()?.let{Toast.makeText(ctx,"Вход не завершён",Toast.LENGTH_LONG).show()}
-                        } finally {loginBusy=false}
-                    }
-                }) {Text(if(loginBusy)"Вход…" else if(loggedIn)"Войти ещё" else "Войти")}
-            }
-            HorizontalDivider(Modifier.padding(vertical=12.dp),color=MaterialTheme.colorScheme.outlineVariant)
-            val count=hashes.split(',').count{it.isNotBlank()}
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Звонки VK",style=MaterialTheme.typography.titleMedium)
-                    Text("Готово: $count · выдано: $callLimit",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(enabled=loggedIn&&!callBusy&&!running&&!connecting,onClick={
-                    callBusy=true
-                    TunnelManager.scope.launch(Dispatchers.Main) {
-                        try {
-                            callMutex.withLock {
-                                GraphiteCallPool.ensure(ctx).onSuccess{Toast.makeText(ctx,"Звонков готово: $it",Toast.LENGTH_SHORT).show()}.onFailure{Toast.makeText(ctx,it.message?:"VK не создал звонки",Toast.LENGTH_LONG).show()}
-                            }
-                        } finally{callBusy=false}
-                    }
-                }) {Text(if(callBusy)"Создание…" else if(count>=callLimit)"Готово" else "Подготовить")}
-            }
-        }
         if(error!=null) Text("Соединение не установлено. Откройте диагностику.",Modifier.padding(top=16.dp),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(24.dp))
     }
@@ -407,15 +368,10 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Настройки",style=MaterialTheme.typography.headlineLarge)
         GraphitePanel {
-            SettingAction(if(mode=="user")"Подписка" else "Мой VPN-сервер",Icons.Outlined.Dns,onSetup)
+            if(mode=="user")SettingAction("Подписка",Icons.Outlined.Dns,onSetup)
             SettingAction("Режим: "+if(mode=="admin")"администратор" else "пользователь",Icons.Outlined.ManageAccounts){cfg.setRole("")}
             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             SettingAction("Диагностика",Icons.Outlined.Terminal,onLogs)
-        }
-        if(mode=="admin")GraphitePanel {
-            Text("Потоки на звонок",style=MaterialTheme.typography.titleMedium)
-            Text(if(mode=="user")"Выдано: ${cfg.calls.value} звонков × ${cfg.workers.value} потоков" else "${workers.toInt()} · рекомендуется 4",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(value=workers,onValueChange={workers=it},valueRange=1f..8f,steps=6,enabled=!running&&mode!="user",onValueChangeFinished={scope.launch{store.saveVkAccountWorkersPerHash(workers.toInt())}})
         }
         GraphitePanel {
             Row(verticalAlignment=Alignment.CenterVertically) {

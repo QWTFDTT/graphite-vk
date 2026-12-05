@@ -3,6 +3,9 @@ package com.wdtt.client
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -54,6 +57,7 @@ fun GraphiteAdminPage() {
     var wizard by remember{mutableStateOf(false)};var inspected by remember{mutableStateOf<GraphiteServerState?>(null)}
     var busy by remember{mutableStateOf(false)};var status by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
     var vkSaved by remember{mutableStateOf(false)}
+    var query by remember{mutableStateOf("")}
     var vkBusy by remember{mutableStateOf(false)}
     var vkStatus by remember{mutableStateOf("")}
     var entries by remember{mutableStateOf<List<AdminApiClient.AdminPassword>>(emptyList())}
@@ -73,14 +77,14 @@ fun GraphiteAdminPage() {
         vkSaved=false;vkStatus=""
         selected?.takeIf{it.adminApiToken.isNotBlank()&&it.adminCertPin.isNotBlank()}?.let{
             refresh(it)
-            try{vkSaved=GraphiteServerVkAdmin.status(it)}
+            try{val state=GraphiteServerVkAdmin.sessionStatus(it);vkSaved=state.configured;vkStatus=when{state.needsReauth->"VK запросил подтверждение. Обновите вход ниже.";state.retryAfter>0->"Пауза VK: повторите через ${state.retryAfter} с";state.configured->"Вход сохранён на сервере. Повторный вход нужен только по запросу VK.";else->"Вход ещё не сохранён"}}
             catch(e:CancellationException){throw e}
             catch(e:Exception){vkStatus=e.message?:"Не удалось проверить VK на сервере"}
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Админка",style=MaterialTheme.typography.headlineLarge)
-        Text("Свой сервер. Личные подписки. Разные лимиты.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Сервер, авторизация и доступ пользователей — в одном месте.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface) {Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(selected?.name?.ifBlank{selected?.ip.orEmpty()}?:"Подключите VPS",style=MaterialTheme.typography.titleLarge)
             Text(if(selected?.adminApiToken?.isNotBlank()==true)"Защищённое управление · HTTPS" else "IP, SSH-логин, порт и пароль — один раз",style=MaterialTheme.typography.bodyMedium)
@@ -114,16 +118,17 @@ fun GraphiteAdminPage() {
                 Button(enabled=!busy,onClick={create=true},modifier=Modifier.weight(1f)){Icon(Icons.Outlined.PersonAdd,null);Spacer(Modifier.width(8.dp));Text("Пользователь")}
                 OutlinedButton(enabled=!busy,onClick={refresh(server)}){Icon(Icons.Outlined.Refresh,"Обновить список")}
             }
+            if(entries.isNotEmpty())OutlinedTextField(query,{query=it},label={Text("Найти пользователя")},singleLine=true,modifier=Modifier.fillMaxWidth(),leadingIcon={Icon(Icons.Outlined.Search,null)})
             if(entries.isEmpty()&&!busy)Text("Пока нет пользователей. Создайте доступ и отправьте человеку личную ссылку.")
-            entries.forEach {entry->Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            entries.filter{query.isBlank()||it.label.contains(query,ignoreCase=true)}.forEach {entry->key(entry.password){Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){Text(entry.label.ifBlank{"Пользователь"},Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);IconButton(onClick={editing=entry}){Icon(Icons.Outlined.Edit,"Лимиты пользователя")}}
                 Text("${entry.callLimit} звонков × ${entry.workersPerCall} потоков · до ${entry.maxDevices} устройств",style=MaterialTheme.typography.bodyMedium)
                 Text(if(entry.isDeactivated)"Доступ приостановлен" else "Активен · онлайн ${entry.activeDevices}",color=if(entry.isDeactivated)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedButton(onClick={val link=GraphiteAdminApi.subscriptionLink(server,entry.subscriptionToken);(ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Graphite — личная подписка",link));status="Личная ссылка скопирована. Не публикуйте её."},enabled=entry.subscriptionToken.isNotBlank(),modifier=Modifier.weight(1f)){Text("Ссылка")}
-                    TextButton(onClick={busy=true;scope.launch{if(entry.isDeactivated)AdminApiClient.activatePassword(server.ip,56002,server.adminApiToken,entry.password) else AdminApiClient.deactivatePassword(server.ip,56002,server.adminApiToken,entry.password);refresh(server)}}){Text(if(entry.isDeactivated)"Включить" else "Пауза")}
+                    GraphiteCopyButton(GraphiteAdminApi.subscriptionLink(server,entry.subscriptionToken),entry.subscriptionToken.isNotBlank(),Modifier.weight(1f))
+                    TextButton(enabled=!busy,onClick={busy=true;error="";scope.launch{val result=if(entry.isDeactivated)AdminApiClient.activatePassword(server.ip,56002,server.adminApiToken,entry.password) else AdminApiClient.deactivatePassword(server.ip,56002,server.adminApiToken,entry.password);if(result is AdminApiClient.Result.Failure){error=result.message;busy=false}else refresh(server)}}){Text(if(entry.isDeactivated)"Включить" else "Пауза")}
                 }
-            }}}
+            }}}}
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -163,16 +168,16 @@ private fun GraphiteServerWizard(existing:ManagedServer?,onDismiss:()->Unit,onCo
 @Composable
 private fun GraphiteAccessDialog(server:ManagedServer,entry:AdminApiClient.AdminPassword?,onDismiss:()->Unit,onSaved:()->Unit) {
     val ctx=LocalContext.current;val scope=rememberCoroutineScope();var label by remember{mutableStateOf(entry?.label.orEmpty())}
-    var calls by remember{mutableStateOf((entry?.callLimit?:3).toFloat())};var workers by remember{mutableStateOf((entry?.workersPerCall?:4).toFloat())}
-    var days by remember{mutableStateOf("30")};var devices by remember{mutableStateOf((entry?.maxDevices?:1).toString())};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")}
+    var calls by remember{mutableStateOf((entry?.callLimit?:1).toFloat())};var workers by remember{mutableStateOf((entry?.workersPerCall?:4).toFloat())}
+    var days by remember{mutableStateOf("30")};var devices by remember{mutableStateOf("1")};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")}
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(if(entry==null)"Новый пользователь" else "Лимиты пользователя")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
         OutlinedTextField(label,{label=it.take(80)},label={Text("Имя / заметка")},singleLine=true,enabled=!busy)
         Text("Звонков VK: ${calls.toInt()}",style=MaterialTheme.typography.titleMedium)
         Slider(calls,{calls=it},valueRange=1f..10f,steps=8,enabled=!busy)
         Text("Потоков на звонок: ${workers.toInt()}")
         Slider(workers,{workers=it},valueRange=1f..8f,steps=6,enabled=!busy)
-        Text("Больше звонков не гарантирует большую скорость: влияют сеть, VK и нагрузка VPS.",style=MaterialTheme.typography.bodySmall)
-        OutlinedTextField(devices,{devices=it.filter(Char::isDigit)},label={Text("Устройств · 1–10")},singleLine=true,enabled=!busy)
+        Text("Начните с одного звонка и четырёх потоков. Дополнительные звонки увеличивают нагрузку и не гарантируют скорость.",style=MaterialTheme.typography.bodySmall)
+        Text("Одна подписка — одно устройство. Для другого устройства создайте отдельный доступ.",style=MaterialTheme.typography.bodySmall)
         if(entry==null)OutlinedTextField(days,{days=it.filter(Char::isDigit)},label={Text("Срок, дней · 1–365")},singleLine=true,enabled=!busy)
         if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Сервер подготавливает звонки…",style=MaterialTheme.typography.bodySmall)}
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
@@ -201,6 +206,30 @@ object GraphiteAdminApi {
             val endpoint=if(password==null)"/admin/passwords" else "/admin/passwords/update"
             val request=okhttp3.Request.Builder().url("https://$host:56002$endpoint").header("Authorization","Bearer ${server.adminApiToken}").post(form.build()).build()
             GraphiteHttps.client(server.adminCertPin).newCall(request).awaitGraphiteResponse().use{require(it.isSuccessful){"Сервер не сохранил изменения: HTTP ${it.code}"}}
+        }
+    }
+}
+
+
+/** No secret is rendered in UI or Android's clipboard preview. */
+@Composable
+private fun GraphiteCopyButton(value:String,enabled:Boolean,modifier:Modifier=Modifier) {
+    val ctx=LocalContext.current
+    var copied by remember(value){mutableStateOf(false)}
+    LaunchedEffect(copied){if(copied){delay(1800);copied=false}}
+    OutlinedButton(enabled=enabled,onClick={
+        val clip=ClipData.newPlainText("Личная подписка Graphite",value)
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU){
+            clip.description.extras=android.os.PersistableBundle().apply{putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true)}
+        }
+        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+        copied=true
+    },modifier=modifier){
+        AnimatedContent(targetState=copied,label="copy-confirmation"){done->
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Icon(if(done)Icons.Outlined.Check else Icons.Outlined.ContentCopy,null,Modifier.size(18.dp))
+                Text(if(done)"Скопировано" else "Скопировать")
+            }
         }
     }
 }

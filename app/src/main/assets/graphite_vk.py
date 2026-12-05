@@ -20,6 +20,10 @@ class Broker:
         self.opener=urllib.request.build_opener(NoRedirect())
         self.token_value=None;self.token_until=0;self.last_error=None
         self.cache={};self.last_create=0;self.generation=0
+        self.cooldown_until=0;self.blocked=False
+        state=self._read('vk-backoff.json') or {}
+        self.cooldown_until=min(float(state.get('until',0)),time.time()+3600)
+        self.blocked=bool(state.get('interactive',False))
 
     def _read(self,name):
         try:return json.loads((self.root/name).read_text())
@@ -45,7 +49,8 @@ class Broker:
             configured=self._read('vk-session.json') is not None
             return dict(feature='server-vk-v1',configured=configured,
                 authenticated=configured and self.token_value is not None and time.monotonic()<self.token_until,
-                needsReauth=bool(self.last_error=='VK_REAUTH_REQUIRED'))
+                needsReauth=self.blocked or self.last_error=='VK_REAUTH_REQUIRED',
+                retryAfter=max(0,int(self.cooldown_until-time.time()+.999)))
 
     @staticmethod
     def _header(value,maximum):
@@ -65,6 +70,7 @@ class Broker:
         with self.lock:
             self._write('vk-session.json',session)
             self.token_value=token;self.token_until=time.monotonic()+15*60;self.last_error=None;self.generation+=1
+            self.cooldown_until=0;self.blocked=False;self._write('vk-backoff.json',{})
             with self.cache_lock:self.cache.clear()
         return self.status()
 
@@ -133,12 +139,27 @@ class Broker:
             raise BrokerError(502,'VK_API_REJECTED')
         if 'error_code' in result:raise BrokerError(502,'VK_CALL_API_REJECTED')
 
+    def _check_backoff(self):
+        with self.lock:
+            if self.blocked:raise BrokerError(409,'VK_INTERACTIVE_AUTH_REQUIRED')
+            if time.time()<self.cooldown_until:raise BrokerError(429,'VK_RATE_LIMITED')
+
+    def _record_error(self,e):
+        with self.lock:
+            self.last_error=e.code
+            if e.code in ('VK_RATE_LIMITED','VK_INTERACTIVE_AUTH_REQUIRED'):
+                self.cooldown_until=max(self.cooldown_until,time.time()+300)
+                self.blocked=self.blocked or e.code=='VK_INTERACTIVE_AUTH_REQUIRED'
+                self._write('vk-backoff.json',dict(until=self.cooldown_until,interactive=self.blocked))
+
     def _vk(self,method,form):
+        self._check_backoff()
         for attempt in range(2):
             session,token=self._session_token()
             result=self._post('https://api.vk.ru/method/'+method+'?v=5.275',dict(form,access_token=token),session)
             try:self._api_error(result)
             except BrokerError as e:
+                self._record_error(e)
                 if e.code=='VK_REAUTH_REQUIRED':
                     with self.lock:
                         if self.token_value==token:self.token_value=None;self.token_until=0
@@ -180,6 +201,7 @@ class Broker:
         finally:self.join_gate.release()
 
     def credentials(self,hashes,force=False):
+        self._check_backoff()
         hashes=list(dict.fromkeys(hashes))[:10]
         if not hashes:raise BrokerError(409,'VK_CALLS_NOT_ASSIGNED')
         if not self.batch_gate.acquire(blocking=False):raise BrokerError(503,'VK_BROKER_BUSY')
@@ -211,6 +233,7 @@ class Broker:
         finally:self.batch_gate.release()
 
     def create_calls(self,count):
+        self._check_backoff()
         if not isinstance(count,int) or not 1<=count<=10:raise BrokerError(400,'INVALID_CALL_COUNT')
         # Separate from the session mutex: sleeps must not stall status and subscribers.
         if not self.create_gate.acquire(blocking=False):raise BrokerError(503,'VK_BROKER_BUSY')
@@ -235,4 +258,29 @@ class Broker:
                 owned.append(dict(hash=h,createdAt=int(time.time()),callId=response.get('call_id')))
                 self._write('vk-owned-calls.json',owned);hashes.append(h)
             return {'hashes':hashes}
+        finally:self.create_gate.release()
+
+
+    def finish_calls(self,hashes):
+        if not isinstance(hashes,list) or not 1<=len(hashes)<=10:
+            raise BrokerError(400,'INVALID_CALL_COUNT')
+        if not self.create_gate.acquire(blocking=False):raise BrokerError(503,'VK_BROKER_BUSY')
+        try:
+            self._check_backoff()
+            owned=self._read('vk-owned-calls.json') or []
+            requested=set(hashes)
+            if requested-set(c['hash'] for c in owned):raise BrokerError(403,'VK_CALL_NOT_OWNED')
+            finished=[]
+            for entry in list(owned):
+                if entry['hash'] not in requested:continue
+                call_id=entry.get('callId')
+                if not isinstance(call_id,str) or len(call_id)!=36:
+                    raise BrokerError(409,'VK_CALL_ID_UNAVAILABLE')
+                _,result=self._vk('calls.forceFinish',{'call_id':call_id})
+                if result!=1:raise BrokerError(502,'VK_FINISH_NOT_CONFIRMED')
+                # Persist after every confirmation; partial success survives retries.
+                owned.remove(entry);self._write('vk-owned-calls.json',owned)
+                with self.cache_lock:self.cache.pop(entry['hash'],None)
+                finished.append(entry['hash'])
+            return {'finished':finished}
         finally:self.create_gate.release()

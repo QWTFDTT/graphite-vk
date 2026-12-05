@@ -146,9 +146,11 @@ else
 fi
 """.trimIndent()
             require(exec(s,"bash -c ${quote(cmd)}",900000).contains("GRAPHITE_INSTALL_OK")){"Установка не подтверждена"}
-            val current=inspect(context,server)
-            require(current.compatible&&current.active&&current.pin.isNotBlank()){ "Новая версия не подтвердила готовность" }
-            server.copy(adminApiToken=current.token,adminCertPin=current.pin,adminPassword=pass)
+            onProgress("Установка серверного VK и личных подписок…")
+            val managed=installControl(context,server,onProgress)
+            val current=inspect(context,managed)
+            require(current.compatible&&current.active&&current.serverVk&&current.pin.isNotBlank()){ "Новая версия не подтвердила готовность" }
+            managed.copy(adminPassword=pass)
         }finally{runCatching{exec(s,"rm -rf -- ${quote(stage)}",10000)};s.disconnect()}
     }
 }

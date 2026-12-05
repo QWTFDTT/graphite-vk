@@ -84,7 +84,7 @@ object ManlCaptchaWebViewManager {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setSmallIcon(com.wdtt.client.R.drawable.ic_stat_connected)
             .setContentTitle("Требуется подтверждение капчи")
             .setContentText("ВК запросил проверку безопасности. Нажмите для решения.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)

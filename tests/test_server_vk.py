@@ -76,6 +76,52 @@ class BrokerTests(unittest.TestCase):
         self.save();self.assertEqual([HASH],self.b.create_calls(1)['hashes'])
         data=json.loads((pathlib.Path(self.temp.name)/'vk-owned-calls.json').read_text());self.assertEqual(HASH,data[0]['hash'])
 
+    def test_rate_limit_is_persistent_and_blocks_network(self):
+        self.save()
+        self.b._record_error(BrokerError(429,'VK_RATE_LIMITED'))
+        restarted=Broker(self.temp.name)
+        restarted._post=lambda *a,**kw:self.fail('Network called during backoff')
+        self.assertGreater(restarted.status()['retryAfter'],0)
+        with self.assertRaises(BrokerError):restarted.create_calls(1)
+        with self.assertRaises(BrokerError):restarted.credentials([HASH])
+
+    def test_interactive_challenge_requires_explicit_session_save(self):
+        self.save();self.b._record_error(BrokerError(409,'VK_INTERACTIVE_AUTH_REQUIRED'))
+        self.b.cooldown_until=0
+        self.assertTrue(self.b.status()['needsReauth'])
+        with self.assertRaises(BrokerError):self.b.create_calls(1)
+        self.save();self.assertFalse(self.b.status()['needsReauth'])
+
+    def test_finish_rejects_unowned_call_without_network(self):
+        self.save();count=len(self.requests)
+        with self.assertRaises(BrokerError) as caught:self.b.finish_calls([HASH])
+        self.assertEqual('VK_CALL_NOT_OWNED',caught.exception.code)
+        self.assertEqual(count,len(self.requests))
+
+    def test_finish_uses_official_method_and_persists(self):
+        self.save();call_id='12345678-1234-1234-1234-123456789abc'
+        self.b._write('vk-owned-calls.json',[dict(hash=HASH,callId=call_id)])
+        self.b.cache[HASH]={'expiresAt':int(time.time())+200}
+        def finish(method,form):
+            self.assertEqual('calls.forceFinish',method)
+            self.assertEqual({'call_id':call_id},form)
+            return {},1
+        self.b._vk=finish
+        self.assertEqual([HASH],self.b.finish_calls([HASH])['finished'])
+        self.assertEqual([],self.b._read('vk-owned-calls.json'))
+        self.assertNotIn(HASH,self.b.cache)
+
+    def test_failed_finish_keeps_call_for_retry(self):
+        self.b._write('vk-owned-calls.json',[dict(hash=HASH,callId='0'*36)])
+        self.b._vk=lambda *a:({},0)
+        with self.assertRaises(BrokerError):self.b.finish_calls([HASH])
+        self.assertEqual(1,len(self.b._read('vk-owned-calls.json')))
+
+    def test_finish_requires_documented_call_id(self):
+        self.b._write('vk-owned-calls.json',[dict(hash=HASH,callId=None)])
+        with self.assertRaises(BrokerError) as caught:self.b.finish_calls([HASH])
+        self.assertEqual('VK_CALL_ID_UNAVAILABLE',caught.exception.code)
+
 class GatewayTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.root=pathlib.Path(self.temp.name)
@@ -112,5 +158,29 @@ class GatewayTests(unittest.TestCase):
     def test_turn_endpoint_is_post_only(self):
         with self.assertRaises(gateway.ApiError) as caught:gateway.dispatch('GET','/sub/'+TOKEN+'/turn')
         self.assertEqual(405,caught.exception.status)
+
+    def test_finish_refuses_assigned_calls(self):
+        with patch.object(gateway,'all_entries',lambda:[self.entry]):
+            with self.assertRaises(gateway.ApiError) as caught:
+                gateway.dispatch('POST','/admin/vk/calls/finish',{'hashes':HASH})
+            self.assertEqual(409,caught.exception.status)
+            gateway.VK_BROKER.finish_calls.assert_not_called()
+
+    def test_native_subscription_rechecked_after_network(self):
+        result=dict(callLimit=1,workersPerCall=4,profiles=[dict(password='secret',vkHashes=HASH)])
+        with patch.object(gateway,'NATIVE_HTTPS',True),patch.object(gateway,'native_https',return_value=result) as native:
+            out=gateway.dispatch('POST','/sub/'+TOKEN+'/turn')
+            self.assertIn(HASH,out['hashes']);self.assertEqual(2,native.call_count)
+
+    def test_native_admin_allowlist(self):
+        with patch.object(gateway,'NATIVE_HTTPS',True),patch.object(gateway,'native_https') as native:
+            with self.assertRaises(gateway.ApiError):gateway.dispatch('POST','/unexpected')
+            native.assert_not_called()
+
+    def test_native_create_passes_limits_to_native_store(self):
+        form=dict(vk_hash=HASH,call_limit='1',workers_per_call='4',max_devices='1')
+        with patch.object(gateway,'NATIVE_HTTPS',True),patch.object(gateway,'native_https',return_value={'ok':True}) as native:
+            self.assertEqual({'ok':True},gateway.dispatch('POST','/admin/passwords',form))
+            native.assert_called_once_with('POST','/admin/passwords',form,'')
 
 if __name__=='__main__':unittest.main(verbosity=2)

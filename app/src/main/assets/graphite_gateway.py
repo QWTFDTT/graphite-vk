@@ -5,11 +5,13 @@ Subscription URLs are bearer secrets. Graphite metadata is root-only.
 """
 import base64, hashlib, hmac, http.server, json, os, pathlib, secrets
 import socket, socketserver, ssl, threading, time, urllib.parse, re
+import urllib.request, urllib.error
 from graphite_vk import Broker, BrokerError
 
 ROOT=pathlib.Path(os.environ.get('GRAPHITE_CONTROL_DIR','/etc/graphite-control'))
 DB=pathlib.Path(os.environ.get('GRAPHITE_WDTT_DB','/etc/wdtt/passwords.json'))
 SOCKET=os.environ.get('GRAPHITE_WDTT_SOCKET','/run/wdtt/admin.sock')
+NATIVE_HTTPS=os.environ.get('GRAPHITE_NATIVE_HTTPS')=='1'
 STATE_LOCK=threading.RLock()
 NATIVE_LIMIT=threading.BoundedSemaphore(4)
 FAILURES={}
@@ -53,6 +55,26 @@ def native(args):
         return response
     except (OSError,ValueError,KeyError):raise ApiError(503,'WDTT local administration unavailable')
     finally:NATIVE_LIMIT.release()
+
+def native_https(method,path,form=None,host=''):
+    # The address is fixed to loopback, never from user input; trust only own certificate.
+    context=ssl.create_default_context(cafile='/etc/wdtt/admin.crt')
+    context.check_hostname=False
+    token=pathlib.Path('/etc/wdtt/admin.token').read_text().strip()
+    headers={'Authorization':'Bearer '+token,'Content-Type':'application/x-www-form-urlencoded'}
+    if host:headers['Host']=host
+    request=urllib.request.Request('https://127.0.0.1:56004'+path,
+        data=urllib.parse.urlencode(form or {}).encode() if method=='POST' else None,headers=headers,method=method)
+    # Disable redirects so the bearer token never follows a location header.
+    opener=urllib.request.build_opener(urllib.request.HTTPSHandler(context=context),__import__('graphite_vk').NoRedirect())
+    try:
+        with opener.open(request,timeout=12) as response:
+            raw=response.read(4194305)
+            if len(raw)>4194304:raise ApiError(502,'Native response too large')
+            return json.loads(raw)
+    except urllib.error.HTTPError as e:
+        raise ApiError(e.code if e.code in (400,401,403,404,409,410,429) else 502,'Native administration rejected operation')
+    except (OSError,ValueError):raise ApiError(503,'Native administration unavailable')
 
 def normalized(entry,meta):
     password=entry['password']
@@ -124,6 +146,14 @@ def dispatch_legacy(method,path,form=None,host=''):
 
 def subscription_snapshot(token):
     if not re.fullmatch(r'[0-9a-f]{64}',token):raise ApiError(404,'Subscription not found')
+    if NATIVE_HTTPS:
+        result=native_https('GET','/sub/'+token)
+        profiles=result.get('profiles') or []
+        if not profiles:raise ApiError(409,'VK_CALLS_NOT_ASSIGNED')
+        profile=profiles[0]
+        calls=int(result['callLimit']);workers=int(result['workersPerCall'])
+        hashes=[h.strip() for h in profile.get('vkHashes','').split(',') if re.fullmatch(r'[A-Za-z0-9_-]{16,1024}',h.strip())]
+        return profile['password'],list(dict.fromkeys(hashes))[:calls],calls,workers
     with STATE_LOCK:
         meta=read_state()
         match=next(((p,m) for p,m in meta.items() if hmac.compare_digest(str(m.get('token','')),token)),None)
@@ -147,6 +177,13 @@ def dispatch(method,path,form=None,host=''):
         if path=='/admin/vk/session' and method=='POST':return VK_BROKER.save_session(form)
         if path=='/admin/vk/logout' and method=='POST':return VK_BROKER.forget_session()
         if path=='/admin/vk/calls' and method=='POST':return VK_BROKER.create_calls(integer(form,'count',1,10))
+        if path=='/admin/vk/calls/finish' and method=='POST':
+            hashes=[h for h in form.get('hashes','').split(',') if h]
+            # Explicitly refuse calls that remain assigned to any access, including paused ones.
+            entries=(native_https('GET','/admin/passwords').get('passwords',[]) if NATIVE_HTTPS else all_entries())
+            assigned={h.strip() for e in entries for h in e.get('vk_hash','').split(',')}
+            if assigned.intersection(hashes):raise ApiError(409,'VK_CALL_STILL_ASSIGNED')
+            return VK_BROKER.finish_calls(hashes)
         if path.startswith('/sub/') and path.endswith('/turn'):
             if method!='POST':raise ApiError(405,'Method not allowed')
             token=path[5:-5];password,hashes,calls,workers=subscription_snapshot(token)
@@ -162,10 +199,14 @@ def dispatch(method,path,form=None,host=''):
             if not credentials:raise ApiError(409,'VK_CALLS_NOT_ASSIGNED')
             return dict(version=1,feature='server-vk-v1',callLimit=calls,workersPerCall=workers,
                 expiresAt=min(c['expiresAt'] for c in credentials.values()),hashes=credentials)
-        result=dispatch_legacy(method,path,form,host)
+        if NATIVE_HTTPS:
+            allowed=path=='/admin/info' or path=='/admin/passwords' or path in ('/admin/passwords/update','/admin/passwords/activate','/admin/passwords/deactivate','/admin/passwords/delete','/admin/passwords/unbind-device') or re.fullmatch(r'/sub/[0-9a-f]{64}',path)
+            if not allowed:raise ApiError(404,'Not found')
+            result=native_https(method,path,form,host)
+        else:result=dispatch_legacy(method,path,form,host)
         if method=='GET' and path.startswith('/sub/'):
             result.update(turnBroker='server-vk-v1',vkManagedBy='server')
-        if method=='GET' and path=='/admin/info':result.update(serverVk=True,version='1.2.0')
+        if method=='GET' and path=='/admin/info':result.update(serverVk=True,version='1.2.1')
         return result
     except BrokerError as e:raise ApiError(e.status,e.code)
 
