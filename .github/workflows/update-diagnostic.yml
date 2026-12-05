@@ -1,12 +1,12 @@
 name: Diagnose real legacy Android update
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/update-diagnostic.yml]
+  workflow_dispatch:
+
 permissions:
   contents: write
 jobs:
   legacy:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
