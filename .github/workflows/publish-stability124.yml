@@ -1,0 +1,96 @@
+name: Publish Android-verified Graphite 1.2.4
+on:
+  push:
+    branches: [main]
+    paths: [tooling/publish124-request.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: finalize-graphite-124
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require inspected passing Android QA and identical trusted workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp tooling/publish124-request.json /tmp/publish-request.json
+          python3 - <<'PYREQUEST'
+          import json,pathlib,os
+          req=json.loads(pathlib.Path('/tmp/publish-request.json').read_text())
+          assert req['version']=='1.2.4' and req['visual_review']=='passed'
+          assert isinstance(req['qaRun'],int) and req['qaRun']>0
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('QA_RUN='+str(req['qaRun'])+'\n')
+          PYREQUEST
+          QA_RUN=$(python3 -c 'import json; print(json.load(open("/tmp/publish-request.json"))["qaRun"])')
+          gh api "repos/$GH_REPO/actions/runs/$QA_RUN" > /tmp/qa-run.json
+          python3 - <<'PYRUN'
+          import json,pathlib
+          r=json.loads(pathlib.Path('/tmp/qa-run.json').read_text())
+          assert r['conclusion']=='success' and r['name']=='QA Android-verified Graphite 1.2.4'
+          assert r['head_branch']=='main' and r['event']=='push'
+          PYRUN
+          git fetch origin main:refs/remotes/origin/main fix/stability-1.2.4:refs/remotes/origin/fix/stability-1.2.4
+          SOURCE=$(git rev-parse origin/fix/stability-1.2.4)
+          git diff --exit-code origin/main "$SOURCE" -- .github/workflows
+          git diff --exit-code e35b532df54c671a232d00ae359f5fa0ebb6c5d9 "$SOURCE" -- app go_client
+          echo "RELEASE_SOURCE=$SOURCE" >> "$GITHUB_ENV"
+          git checkout --detach "$SOURCE"
+      - name: Download and independently verify signed APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$QA_RUN" -n Graphite-1.2.4-verified-apks-and-qa -D packaged
+          python3 - <<'PY'
+          import json,pathlib,hashlib,subprocess,re,os
+          m=json.loads(pathlib.Path('tooling/release124.json').read_text())
+          cert='4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c'
+          assert m['certificate_sha256']==cert and m['version']=='1.2.4' and m['versionCode']==9
+          assert len(m['artifacts'])==4
+          root=pathlib.Path('packaged/release-assets')
+          qa=json.loads(pathlib.Path('packaged/docs/qa/1.2.4/result.json').read_text())
+          assert qa['result']=='pass'
+          assert 'first_permission_resumes_preparation_and_foreground_service' in qa['checks']
+          assert 'delete_confirm_revokes_and_refreshes' in qa['checks']
+          assert pathlib.Path('packaged/tooling/release124.json').read_bytes()==pathlib.Path('tooling/release124.json').read_bytes()
+          tools=sorted(pathlib.Path(os.environ['ANDROID_HOME']).glob('build-tools/*/apksigner'))[-1].parent
+          for a in m['artifacts']:
+              name=a['name'];assert re.fullmatch(r'Graphite-1\.2\.4-(arm64-v8a|armeabi-v7a|x86_64|universal)\.apk',name)
+              p=root/name
+              assert p.stat().st_size==a['bytes']
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==a['sha256']
+              report=subprocess.check_output([str(tools/'apksigner'),'verify','--verbose','--print-certs',str(p)],text=True)
+              ds=re.findall(r'certificate SHA-256 digest:\s*([a-fA-F0-9]{64})',report)
+              assert ds and {d.lower() for d in ds}=={cert}
+              assert re.search(r'^Number of signers:\s*1\s*$',report,re.M)
+              info=subprocess.check_output([str(tools/'aapt'),'dump','badging',str(p)],text=True)
+              assert "package: name='net.graphite.vk' versionCode='9' versionName='1.2.4'" in info
+              subprocess.check_call([str(tools/'zipalign'),'-c','-P','16','4',str(p)])
+          expected=''.join(a['sha256']+'  '+a['name']+'\n' for a in m['artifacts'])
+          assert (root/'SHA256SUMS.txt').read_text()==expected
+          PY
+      - name: Publish versioned update without replacing any existing release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v1.2.4 >/dev/null 2>&1; then
+            echo 'Version already exists; refusing to overwrite it.' >&2
+            exit 1
+          fi
+          gh release create v1.2.4 --draft --prerelease --latest=false --target "$RELEASE_SOURCE" --title 'Graphite 1.2.4 — запуск VPN, управление и чистый интерфейс' --notes-file RELEASE-NOTES-1.2.4.md
+          gh release upload v1.2.4 packaged/release-assets/Graphite-1.2.4-*.apk packaged/release-assets/SHA256SUMS.txt
+          gh release edit v1.2.4 --draft=false --prerelease --latest=false
+          gh release view v1.2.4 --json url,tagName,isDraft,isPrerelease,assets
