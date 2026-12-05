@@ -26,6 +26,9 @@ class GraphiteConfig private constructor(context: Context) {
     val role=MutableStateFlow(prefs.getString("role","")?:"")
     val activeServerId=MutableStateFlow(prefs.getString("active_server_id","")?:"")
     fun selectServer(id:String){prefs.edit().putString("active_server_id",id).apply();activeServerId.value=id}
+    // Parameters obtained from the broker, not a claim that a TURN path is READY.
+    val preparedCalls=MutableStateFlow(0)
+    val assignedCalls=MutableStateFlow(0)
     val calls=MutableStateFlow(prefs.getInt("calls",3).coerceIn(1,10))
     val workers=MutableStateFlow(prefs.getInt("workers",4).coerceIn(1,8))
     val subscription=MutableStateFlow(secure.decrypt(prefs.getString("subscription",null))?:"")

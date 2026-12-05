@@ -270,7 +270,9 @@ def dispatch(method,path,form=None,host=''):
             if password2!=password:raise ApiError(410,'Subscription changed')
             credentials={h:c for h,c in credentials.items() if h in current}
             if not credentials:raise ApiError(409,'VK_CALLS_NOT_ASSIGNED')
-            return dict(version=1,feature='server-vk-v1',callLimit=calls,workersPerCall=workers,
+            requested_count=len([h for h in hashes if h in current])
+            return dict(requestedCalls=requested_count,readyCalls=len(credentials),
+                degraded=len(credentials)<requested_count,version=1,feature='server-vk-v1',callLimit=calls,workersPerCall=workers,
                 expiresAt=min(c['expiresAt'] for c in credentials.values()),hashes=credentials)
         if NATIVE_HTTPS:
             allowed=path=='/admin/info' or path=='/admin/passwords' or path in ('/admin/passwords/update','/admin/passwords/activate','/admin/passwords/deactivate','/admin/passwords/delete','/admin/passwords/unbind-device') or re.fullmatch(r'/sub/[0-9a-f]{64}',path)

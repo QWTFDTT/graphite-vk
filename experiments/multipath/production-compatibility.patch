@@ -1,0 +1,76 @@
+--- a/server.go
++++ b/server.go
+@@ -88,6 +88,10 @@
+ 	closed          bool
+ }
+ 
++// Compatibility bridge for Graphite clients that already read every DTLS path.
++// Disable explicitly for controlled legacy-vs-multipath measurements.
++var graphiteMuxCompat bool
++
+ var deviceWGRelays = struct {
+ 	sync.Mutex
+ 	byKey map[string]*deviceWGRelay
+@@ -1558,6 +1562,7 @@
+ // ==================== Main ====================
+ 
+ func main() {
++	flag.BoolVar(&graphiteMuxCompat, "graphite-mux-compat", false, "aggregate authenticated legacy Graphite paths per device")
+ 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-version") {
+ 		fmt.Println(wdttServerVersion)
+ 		return
+@@ -2079,18 +2084,22 @@
+ 	// WDTT_MUX1 is sent by current clients before their first WireGuard packet.
+ 	// Older clients retain the independent-socket path unchanged.
+ 	useUplink := firstStr == adaptiveTransportHello && connDevice != nil
+-	useMultipathRelay := (firstStr == multipathRelayHello || useUplink) && connDevice != nil
++	useMultipathRelay := graphiteShouldUseMux(firstStr, connDevice != nil)
+ 	var relay *deviceWGRelay
+ 	var relayAttachment *deviceWGAttachment
+ 	var wgConn net.Conn
+ 	if useMultipathRelay {
+ 		var relayErr error
+-		relay, relayAttachment, relayErr = acquireDeviceWGRelay(connDevice.DeviceID, wgEndpoint)
++		relay, relayAttachment, relayErr = acquireDeviceWGRelay(identity.id+"\x00"+connDevice.DeviceID, wgEndpoint)
+ 		if relayErr != nil {
+ 			return
+ 		}
+ 		defer relay.release(relayAttachment)
+-		firstPacket = nil
++		// Legacy Graphite sends a real WG datagram rather than a marker.
++		// Never discard that first handshake/data packet.
++		if firstStr == multipathRelayHello || useUplink {
++			firstPacket = nil
++		}
+ 	} else {
+ 		wgConn, err = net.Dial("udp", wgEndpoint)
+ 		if err != nil {
+--- a/transport_modes.go
++++ b/transport_modes.go
+@@ -8,8 +8,23 @@
+ func (relay *deviceWGRelay) dispatchPacket(packet []byte) {
+ 	relay.mu.Lock()
+ 	defer relay.mu.Unlock()
+-	chosen := relay.nextAttachmentLocked()
+-	if chosen != nil {
+-		chosen.offerData(append([]byte(nil), packet...))
++	// Skip full paths rather than black-holing a chunk while another has room.
++	copyPacket := append([]byte(nil), packet...)
++	for tries := 0; tries < len(relay.order); tries++ {
++		chosen := relay.nextAttachmentLocked()
++		if chosen == nil {
++			return
++		}
++		if chosen.offerData(copyPacket) {
++			return
++		}
++		relay.rrIndex = (relay.rrIndex + 1) % len(relay.order)
++		relay.rrCount = 0
+ 	}
+ }
++
++// Invoked only after DTLS identity, device binding and worker admission checks.
++// Raw-IP mode is intentionally unaffected.
++func graphiteShouldUseMux(first string, hasDevice bool) bool {
++	return hasDevice && (graphiteMuxCompat || first == multipathRelayHello || first == adaptiveTransportHello)
++}

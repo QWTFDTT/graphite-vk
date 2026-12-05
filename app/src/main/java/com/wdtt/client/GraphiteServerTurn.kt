@@ -17,7 +17,7 @@ import org.json.JSONObject
 /** Delegated account authentication: end users never open a local VK WebView. */
 object GraphiteServerTurn {
     private val mutex=Mutex()
-    private data class Allocation(val creds:Map<String,VkTurnCreds>,val expires:Long,val calls:Int,val workers:Int)
+    private data class Allocation(val creds:Map<String,VkTurnCreds>,val expires:Long,val calls:Int,val workers:Int,val requested:Int)
     private var cachedLink=""
     private var cachedUntil=0L
     private var cached=emptyMap<String,VkTurnCreds>()
@@ -78,7 +78,7 @@ object GraphiteServerTurn {
             }
             require(result.isNotEmpty()){"Администратор ещё не подготовил подключение"}
             // Absolute TTL is bounded even if a server accidentally advertises a long one.
-            Allocation(result,minOf(expiry*1000,System.currentTimeMillis()+240000),calls,workers)
+            Allocation(result,minOf(expiry*1000,System.currentTimeMillis()+240000),calls,workers,root.optInt("requestedCalls",calls).coerceIn(result.size,10))
         }
     }
 
@@ -87,9 +87,11 @@ object GraphiteServerTurn {
             val cfg=GraphiteConfig.get(context)
             val link=cfg.subscription.value
             require(link.isNotBlank()){"Сначала добавьте подписку"}
-            val (creds,expiry,calls,workers)=fetch(context)
+            val (creds,expiry,calls,workers,requested)=fetch(context)
             require(cfg.subscription.value==link){"Подписка изменилась во время подключения. Повторите запуск."}
             cfg.saveSubscription(link,calls,workers)
+            cfg.preparedCalls.value=creds.size
+            cfg.assignedCalls.value=requested
             // Server-selected calls replace stale local links; the subscriber cannot create calls.
             val store=SettingsStore(context)
             store.save(store.peer.first(),creds.keys.joinToString(","),"",workers,"udp",9000)
@@ -102,7 +104,7 @@ object GraphiteServerTurn {
             val link=GraphiteConfig.get(context).subscription.value
             if(!force&&cachedLink==link&&System.currentTimeMillis()+15000<cachedUntil){
                 val found=cached.filterKeys{it in hashes}
-                if(found.isNotEmpty())return@withLock found
+                if(found.size==hashes.distinct().size)return@withLock found
             }
             val (creds,expiry)=fetch(context,hashes.singleOrNull(),force=force)
             require(GraphiteConfig.get(context).subscription.value==link){"Подписка изменилась. Повторите подключение."}

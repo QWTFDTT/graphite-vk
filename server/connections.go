@@ -303,7 +303,7 @@ func handleConn(ctx context.Context, clientConn net.Conn, wgEndpoint string, wgD
 	}
 
 	// WG прокси
-	wgConn, err := net.Dial("udp", wgEndpoint)
+	wgConn, err := openGraphiteWG(authenticatedPassword, connDeviceID, wgEndpoint)
 	if err != nil {
 		return
 	}

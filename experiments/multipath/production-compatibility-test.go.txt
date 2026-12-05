@@ -1,0 +1,141 @@
+package main
+
+import (
+	"fmt"
+	"net"
+	"testing"
+	"time"
+)
+
+func TestGraphiteMuxCompatibilityAdmission(t *testing.T) {
+	old := graphiteMuxCompat
+	defer func() { graphiteMuxCompat = old }()
+	for _, enabled := range []bool{false, true} {
+		graphiteMuxCompat = enabled
+		for _, device := range []bool{false, true} {
+			for _, first := range []string{"handshake", multipathRelayHello, adaptiveTransportHello} {
+				expected := device && (enabled || first == multipathRelayHello || first == adaptiveTransportHello)
+				if graphiteShouldUseMux(first, device) != expected {
+					t.Fatal("incorrect compatibility/device gate")
+				}
+			}
+		}
+	}
+}
+
+func graphiteTestRelay(t *testing.T, key string) (*deviceWGRelay, *deviceWGAttachment, *net.UDPConn) {
+	t.Helper()
+	listener, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay, path, err := acquireDeviceWGRelay(key, listener.LocalAddr().String())
+	if err != nil {
+		listener.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { relay.release(path); listener.Close() })
+	return relay, path, listener
+}
+
+func TestGraphiteMuxAllPathsReceiveAndStableEndpoint(t *testing.T) {
+	relay, first, listener := graphiteTestRelay(t, "owner-a\x00device-a")
+	paths := []*deviceWGAttachment{first}
+	for i := 1; i < 8; i++ {
+		r, a, e := acquireDeviceWGRelay("owner-a\x00device-a", listener.LocalAddr().String())
+		if e != nil {
+			t.Fatal(e)
+		}
+		if r != relay {
+			t.Fatal("one device did not share a socket")
+		}
+		paths = append(paths, a)
+		defer r.release(a)
+	}
+	endpoint := ""
+	b := make([]byte, 2000)
+	for i, a := range paths {
+		if e := relay.writeFrom(a, []byte(fmt.Sprint(i))); e != nil {
+			t.Fatal(e)
+		}
+		listener.SetReadDeadline(time.Now().Add(time.Second))
+		_, addr, e := listener.ReadFromUDP(b)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if endpoint != "" && addr.String() != endpoint {
+			t.Fatal("WireGuard endpoint changed")
+		}
+		endpoint = addr.String()
+	}
+	for i := 0; i < 8*multipathRelayChunk; i++ {
+		relay.dispatchPacket([]byte{4, 0, 0, 0, byte(i)})
+	}
+	for i, a := range paths {
+		if len(a.downstream) != multipathRelayChunk {
+			t.Fatalf("path %d got %d packets", i, len(a.downstream))
+		}
+	}
+}
+
+func TestGraphiteMuxSkipsFullPath(t *testing.T) {
+	relay, first, listener := graphiteTestRelay(t, "full-path-test")
+	_, second, e := acquireDeviceWGRelay("full-path-test", listener.LocalAddr().String())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer relay.release(second)
+	for len(first.downstream) < cap(first.downstream) {
+		first.downstream <- []byte("busy")
+	}
+	relay.dispatchPacket([]byte("available-path"))
+	select {
+	case p := <-second.downstream:
+		if string(p) != "available-path" {
+			t.Fatal("corrupt data")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("full path blocked healthy path")
+	}
+}
+
+func TestGraphiteMuxAccessIsolationAndRelease(t *testing.T) {
+	relay, a, listener := graphiteTestRelay(t, "owner-a\x00same-device")
+	other, b, e := acquireDeviceWGRelay("owner-b\x00same-device", listener.LocalAddr().String())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer other.release(b)
+	if relay == other || relay.conn.LocalAddr().String() == other.conn.LocalAddr().String() {
+		t.Fatal("different accesses share a WG socket")
+	}
+	relay.release(a)
+	if e := relay.writeFrom(a, []byte("retired")); e == nil {
+		t.Fatal("released attachment can write")
+	}
+	relay.dispatchPacket([]byte("late"))
+	select {
+	case <-b.downstream:
+		t.Fatal("cross-access packet leak")
+	default:
+	}
+}
+
+func TestGraphiteMuxConcurrentAttachAndDispatch(t *testing.T) {
+	relay, _, listener := graphiteTestRelay(t, "concurrent")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 1000; i++ {
+			relay.dispatchPacket([]byte{4, 0, 0, 0})
+		}
+	}()
+	for i := 0; i < 100; i++ {
+		r, a, e := acquireDeviceWGRelay("concurrent", listener.LocalAddr().String())
+		if e != nil {
+			t.Fatal(e)
+		}
+		r.release(a)
+	}
+	<-done
+}

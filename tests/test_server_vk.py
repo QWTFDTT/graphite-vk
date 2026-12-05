@@ -136,6 +136,17 @@ class GatewayTests(unittest.TestCase):
     def test_personal_subscription_returns_only_assigned_calls(self):
         result=gateway.dispatch('POST','/sub/'+TOKEN+'/turn')
         self.assertEqual([HASH],list(result['hashes']));self.assertNotIn('private-access',json.dumps(result))
+    def test_partial_batch_is_explicit(self):
+        self.entry['vk_hash']=HASH+','+'c'*32
+        result=gateway.dispatch('POST','/sub/'+TOKEN+'/turn')
+        self.assertEqual(2,result['requestedCalls'])
+        self.assertEqual(1,result['readyCalls'])
+        self.assertTrue(result['degraded'])
+    def test_complete_batch_is_not_marked_degraded(self):
+        result=gateway.dispatch('POST','/sub/'+TOKEN+'/turn')
+        self.assertEqual(1,result['requestedCalls'])
+        self.assertEqual(1,result['readyCalls'])
+        self.assertFalse(result['degraded'])
     def test_bad_token_is_rejected_before_calling_vk(self):
         with self.assertRaises(gateway.ApiError):gateway.dispatch('POST','/sub/'+'f'*64+'/turn')
         gateway.VK_BROKER.credentials.assert_not_called()

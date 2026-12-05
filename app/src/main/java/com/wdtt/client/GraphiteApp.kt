@@ -198,6 +198,8 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     var callBusy by remember{mutableStateOf(false)}
     val cfg=remember{GraphiteConfig.get(ctx)}
     val callLimit by cfg.calls.collectAsStateWithLifecycle()
+    val preparedCalls by cfg.preparedCalls.collectAsStateWithLifecycle()
+    val assignedCalls by cfg.assignedCalls.collectAsStateWithLifecycle()
     val role by cfg.role.collectAsStateWithLifecycle()
     val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"VPN включён";else->"VPN выключен"}
     val stateColor=if(running)Color(0xFF9DE6C1) else if(connecting||reconnecting)Color(0xFFFFD38A) else Color(0xFFC6CBD3)
@@ -253,6 +255,10 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
         if(role=="admin")Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Metric("Транспорт","VK TURN",Modifier.weight(1f))
             Metric("Потоки",if(running)workers.toString() else "—",Modifier.weight(1f))
+        }
+        if((running||connecting)&&assignedCalls>0) {
+            Text("Параметры звонков: $preparedCalls из $assignedCalls · лимит $callLimit",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(preparedCalls<assignedCalls)Text("Часть звонков недоступна. Скорость может быть ниже.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(16.dp))
         if(error!=null) Text("Соединение не установлено. Откройте диагностику.",Modifier.padding(top=16.dp),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)

@@ -23,6 +23,7 @@ import (
 // ==================== Main ====================
 
 func main() {
+	flag.BoolVar(&graphiteWGMultipath, "wg-multipath", false, "experimental per-device WireGuard multipath relay")
 	listen := flag.String("listen", "0.0.0.0:56000", "DTLS адрес")
 	listenDirect := flag.String("listen-direct", "", "адрес для клиентов без DTLS (RTP-obfs AEAD напрямую); пусто = выключено")
 	listenRaw := flag.String("listen-raw", "", "адрес для raw-IP клиентов без WireGuard (свой TUN/NAT); пусто = выключено")
