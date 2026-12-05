@@ -65,20 +65,33 @@ fun GraphiteAdminPage() {
     var vkStatus by remember{mutableStateOf("")}
     var entries by remember{mutableStateOf<List<AdminApiClient.AdminPassword>>(emptyList())}
     var editing by remember{mutableStateOf<AdminApiClient.AdminPassword?>(null)};var create by remember{mutableStateOf(false)}
-    fun refresh(server:ManagedServer) {busy=true;error="";scope.launch{
-        AdminApiClient.configureServer(server.ip,server.adminCertPin)
-        when(val r=AdminApiClient.listPasswords(server.ip,56002,server.adminApiToken)){
-            is AdminApiClient.Result.Success->entries=r.value
-            is AdminApiClient.Result.Failure->error=r.message
-        };busy=false
-    }}
+    var pendingDelete by remember{mutableStateOf<Pair<ManagedServer,AdminApiClient.AdminPassword>?>(null)}
+    val vpnRunning by TunnelManager.running.collectAsStateWithLifecycle()
+    val vpnConnecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
+    val localSettings=remember{SettingsStore(ctx)}
+    val activePassword by localSettings.connectionPassword.collectAsStateWithLifecycle("")
+    var refreshSerial by remember{mutableIntStateOf(0)}
+    fun refresh(server:ManagedServer) {
+        val ticket=++refreshSerial
+        busy=true;error=""
+        scope.launch{
+            try {
+                AdminApiClient.configureServer(server.ip,server.adminCertPin)
+                val result=AdminApiClient.listPasswords(server.ip,56002,server.adminApiToken)
+                if(ticket==refreshSerial&&selected?.id==server.id)when(result){
+                    is AdminApiClient.Result.Success->entries=result.value
+                    is AdminApiClient.Result.Failure->error=result.message
+                }
+            } finally {if(ticket==refreshSerial)busy=false}
+        }
+    }
     LaunchedEffect(store){store.migrateLegacyServerIfNeeded()}
     LaunchedEffect(servers,activeId){
         selected=servers.firstOrNull{it.id==activeId}?:servers.firstOrNull()
         if(selected!=null&&activeId!=selected!!.id)cfg.selectServer(selected!!.id)
     }
     LaunchedEffect(selected?.id,selected?.adminApiToken){
-        vkSaved=false;vkStatus=""
+        vkSaved=false;vkStatus="";entries=emptyList();error=""
         selected?.takeIf{it.adminApiToken.isNotBlank()&&it.adminCertPin.isNotBlank()}?.let{
             refresh(it)
             try{val state=GraphiteServerVkAdmin.sessionStatus(it);vkSaved=state.configured;vkStatus=when{state.needsReauth->"VK запросил подтверждение. Обновите вход ниже.";state.retryAfter>0->"Пауза VK: повторите через ${state.retryAfter} с";state.configured->"Вход сохранён на сервере. Повторный вход нужен только по запросу VK.";else->"Вход ещё не сохранён"}}
@@ -137,10 +150,33 @@ fun GraphiteAdminPage() {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     GraphiteCopyButton(GraphiteAdminApi.subscriptionLink(server,entry.subscriptionToken),entry.subscriptionToken.isNotBlank(),Modifier.weight(1f))
                     TextButton(enabled=!busy,onClick={busy=true;error="";scope.launch{val result=if(entry.isDeactivated)AdminApiClient.activatePassword(server.ip,56002,server.adminApiToken,entry.password) else AdminApiClient.deactivatePassword(server.ip,56002,server.adminApiToken,entry.password);if(result is AdminApiClient.Result.Failure){error=result.message;busy=false}else refresh(server)}}){Text(if(entry.isDeactivated)"Включить" else "Пауза")}
+                    TextButton(enabled=!busy&&graphiteCanDeleteAccess(entry.password,server.adminPassword,activePassword,vpnRunning||vpnConnecting),onClick={pendingDelete=server to entry}){Text("Удалить",color=MaterialTheme.colorScheme.error)}
                 }
             }}}}
         }
         Spacer(Modifier.height(16.dp))
+    }
+    pendingDelete?.let{(server,entry)->
+        AlertDialog(onDismissRequest={if(!busy)pendingDelete=null},
+            title={Text("Удалить пользователя?")},
+            text={Text("Доступ «${entry.label.ifBlank{"Пользователь"}}» и его ссылка будут отозваны. Вернуть эту ссылку после удаления нельзя.")},
+            confirmButton={TextButton(enabled=!busy,onClick={
+                pendingDelete=null
+                if(selected?.id!=server.id||!graphiteCanDeleteAccess(entry.password,server.adminPassword,activePassword,vpnRunning||vpnConnecting)){
+                    error="Удаление недоступно: проверьте сервер и отключите VPN этого пользователя"
+                }else{
+                    busy=true;error=""
+                    scope.launch{
+                        AdminApiClient.configureServer(server.ip,server.adminCertPin)
+                        when(val result=AdminApiClient.deletePassword(server.ip,56002,server.adminApiToken,entry.password)){
+                            is AdminApiClient.Result.Success->{status="Пользователь удалён";refresh(server)}
+                            is AdminApiClient.Result.Failure->{error=result.message;busy=false}
+                        }
+                    }
+                }
+            }){Text("Удалить",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TextButton(enabled=!busy,onClick={pendingDelete=null}){Text("Отмена")}}
+        )
     }
     if(confirmCleanup)AlertDialog(onDismissRequest={confirmCleanup=false},title={Text("Завершить лишние звонки?")},text={Text("Сервер завершит только собственные звонки, которые не назначены ни одному доступу. Звонки пользователей и ваш VPN останутся нетронутыми.")},confirmButton={TextButton(onClick={
         confirmCleanup=false
@@ -154,7 +190,7 @@ fun GraphiteAdminPage() {
 }
 
 @Composable
-private fun GraphiteServerWizard(existing:ManagedServer?,onDismiss:()->Unit,onConnected:(ManagedServer)->Unit) {
+internal fun GraphiteServerWizard(existing:ManagedServer?,onDismiss:()->Unit,onConnected:(ManagedServer)->Unit) {
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
     var host by remember{mutableStateOf(existing?.ip.orEmpty())};var login by remember{mutableStateOf(existing?.sshLogin?:"root")};var port by remember{mutableStateOf(existing?.sshPort?:"22")};var password by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var status by remember{mutableStateOf("")};var info by remember{mutableStateOf<GraphiteServerState?>(null)}

@@ -24,3 +24,7 @@ internal fun graphiteUsesAdminVpn(role:String,source:String):Boolean {
  require(source in listOf("admin","subscription")){"Выберите профиль VPN заново"}
  return role=="admin"&&source=="admin"
 }
+
+/** Never delete the master access or the profile carrying this active VPN. */
+internal fun graphiteCanDeleteAccess(candidate:String,master:String,active:String,vpnActive:Boolean):Boolean =
+    candidate.isNotBlank() && candidate!=master && !(vpnActive&&candidate==active)

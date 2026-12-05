@@ -84,6 +84,10 @@ private fun GraphiteRoot(store:SettingsStore) {
     if(autoUpdate!=null) AlertDialog(onDismissRequest={autoUpdate=null},title={Text("Доступно обновление")},text={Text(autoUpdate!!.versionTag)},confirmButton={TextButton(onClick={autoUpdate=null;scope.launch{pager.animateScrollToPage(2)}}){Text("Открыть")}},dismissButton={TextButton(onClick={autoUpdate=null}){Text("Позже")}})
     var logs by rememberSaveable { mutableStateOf(false) }
     var setup by rememberSaveable { mutableStateOf(false) }
+    var adminSetup by rememberSaveable { mutableStateOf(false) }
+    val onboardStore=remember{ServersStore(ctx)}
+    val onboardServers by onboardStore.servers.collectAsStateWithLifecycle(emptyList())
+    LaunchedEffect(onboardStore){onboardStore.migrateLegacyServerIfNeeded()}
     val peer by store.peer.collectAsStateWithLifecycle("")
     LaunchedEffect(Unit) {
         store.saveVkAuthMode("account")
@@ -118,7 +122,19 @@ private fun GraphiteRoot(store:SettingsStore) {
             GraphiteDock(mode=="admin",pager.currentPage,{scope.launch{pager.animateScrollToPage(it)}},Modifier.align(Alignment.BottomCenter))
         }
     }
-    if(mode.isBlank())GraphiteRoleDialog { cfg.setRole(it);if(it=="user")setup=true }
+    if(mode.isBlank()&&!adminSetup)GraphiteRoleDialog {
+        if(it=="admin")adminSetup=true else {cfg.setRole("user");setup=true}
+    }
+    if(adminSetup)GraphiteServerWizard(
+        onboardServers.firstOrNull{it.id==cfg.activeServerId.value}?:onboardServers.firstOrNull(),
+        onDismiss={adminSetup=false},
+        onConnected={server->scope.launch{
+            val saved=if(onboardServers.any{it.id==server.id}){onboardStore.updateServer(server);server}else onboardStore.addServer(server)
+            cfg.selectServer(saved.id)
+            cfg.setRole("admin")
+            adminSetup=false
+        }}
+    )
     if(setup) {if(mode=="user")GraphiteSubscriptionDialog{setup=false} else ServerDialog(store,{setup=false})}
     if(logs) {
         androidx.compose.ui.window.Dialog(onDismissRequest={logs=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
@@ -228,16 +244,19 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                             commandMutex.withLock {
                                 if(running||connecting||reconnecting) TunnelControl.stop(ctx)
                                 else {
+                                    // Ask Android before fetching short-lived TURN parameters.
+                                    // Keep this coroutine pending until the user grants or refuses.
+                                    val activity=MainActivity.currentActivity?:error("Вернитесь в приложение и повторите подключение")
+                                    if(!activity.awaitVpnConsent())return@withLock
+                                    ensureActive()
                                     if(!graphiteUsesAdminVpn(role,cfg.vpnSource.value)) {
                                         GraphiteServerTurn.prepareStart(ctx)
                                     } else {
                                         GraphiteAdminVpn.prepareStart(ctx)
                                     }
-                                    val attempt=currentCoroutineContext()[Job]
                                     ensureActive()
-                                    MainActivity.currentActivity?.prepareVpnThen{
-                                        if(attempt?.isCancelled==false)TunnelControl.startFromSavedSettings(ctx)
-                                    }
+                                    check(MainActivity.currentActivity===activity){"Вернитесь в приложение и повторите подключение"}
+                                    TunnelControl.startFromSavedSettings(ctx)
                                 }
                                 delay(1200)
                             }
@@ -251,15 +270,12 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text(if(running)"●  ВКЛЮЧЁН · нажмите для отключения" else if(connecting||reconnecting)"Подключение · нажмите для отмены" else "Нажмите большую кнопку, чтобы включить",style=MaterialTheme.typography.bodyMedium,color=stateColor)
-        Spacer(Modifier.height(28.dp))
-        if(role=="admin")Text(if(vpnSource=="subscription")"Профиль VPN: выбранная подписка" else "Профиль VPN: личный доступ администратора",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if(role=="admin")Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Metric("Транспорт","VK TURN",Modifier.weight(1f))
             Metric("Потоки",if(running)workers.toString() else "—",Modifier.weight(1f))
         }
         if((running||connecting)&&assignedCalls>0) {
-            Text("Параметры звонков: $preparedCalls из $assignedCalls · лимит $callLimit",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(preparedCalls<assignedCalls)Text("Часть звонков недоступна. Скорость может быть ниже.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(16.dp))
@@ -380,15 +396,17 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
         Text("Настройки",style=MaterialTheme.typography.headlineLarge)
         GraphitePanel {
             SettingAction(if(mode=="user")"Подписка" else "Мой сервер и VK",Icons.Outlined.Dns,onSetup)
-            SettingAction("Режим: "+if(mode=="admin")"администратор" else "пользователь",Icons.Outlined.ManageAccounts){cfg.setRole("")}
+            SettingAction("Режим: "+if(mode=="admin")"администратор" else "пользователь",Icons.Outlined.ManageAccounts){
+                if(running||connecting)Toast.makeText(ctx,"Сначала отключите VPN",Toast.LENGTH_SHORT).show() else cfg.setRole("")
+            }
             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             SettingAction("Диагностика",Icons.Outlined.Terminal,onLogs)
         }
         if(mode=="admin")GraphitePanel {
             Text("Профиль VPN",style=MaterialTheme.typography.titleMedium)
-            Text(if(source=="subscription")"Используется выбранная подписка. Её звонки не заменяются личным доступом администратора." else "Личный доступ администратора: по умолчанию 1 звонок × 4 соединения. Это не параметры других созданных пользователей.",style=MaterialTheme.typography.bodyMedium)
+            Text(if(source=="subscription")"Выбрана подписка" else "Выбран доступ сервера",style=MaterialTheme.typography.bodyMedium)
             OutlinedButton(enabled=!running&&!connecting,onClick={subscriptionDialog=true}){Text("Выбрать подписку для VPN")}
-            TextButton(enabled=!running&&!connecting&&source!="admin",onClick={cfg.selectVpnSource("admin")}){Text("Использовать личный доступ администратора")}
+            TextButton(enabled=!running&&!connecting&&source!="admin",onClick={cfg.selectVpnSource("admin")}){Text("Использовать доступ сервера")}
         }
         GraphitePanel {
             Row(verticalAlignment=Alignment.CenterVertically) {

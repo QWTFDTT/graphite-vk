@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.FilterList
@@ -95,32 +96,47 @@ class MainActivity : ComponentActivity() {
      * иначе при auto-switch на «Логи» launcher снимается и после «Разрешить» старт зависает.
      */
     @Volatile
-    private var pendingAfterVpnGranted: (() -> Unit)? = null
+    private var pendingVpnDecision: ((Boolean) -> Unit)? = null
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        val cont = pendingAfterVpnGranted
-        pendingAfterVpnGranted = null
-        if (cont == null) return@registerForActivityResult
-        if (android.net.VpnService.prepare(this) == null) {
-            cont()
-        } else {
+        val decision=pendingVpnDecision
+        pendingVpnDecision=null
+        val granted=android.net.VpnService.prepare(this)==null
+        decision?.invoke(granted)
+        if(!granted){
             TunnelManager.cancelConnectingIfNeeded()
-            Toast.makeText(this, "VPN-разрешение не выдано", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this,"VPN-разрешение не выдано",Toast.LENGTH_SHORT).show()
         }
     }
 
-    fun cancelPendingVpnStart() { pendingAfterVpnGranted=null }
+    fun cancelPendingVpnStart() {
+        val decision=pendingVpnDecision
+        pendingVpnDecision=null
+        decision?.invoke(false)
+    }
 
-    fun prepareVpnThen(onGranted: () -> Unit) {
-        val vpnIntent = android.net.VpnService.prepare(this)
-        if (vpnIntent != null) {
-            pendingAfterVpnGranted = onGranted
-            vpnPermissionLauncher.launch(vpnIntent)
-        } else {
-            onGranted()
+    private fun requestVpnConsent(decision:(Boolean)->Unit) {
+        val intent=android.net.VpnService.prepare(this)
+        if(intent==null){decision(true);return}
+        cancelPendingVpnStart()
+        pendingVpnDecision=decision
+        vpnPermissionLauncher.launch(intent)
+    }
+
+    suspend fun awaitVpnConsent():Boolean=suspendCancellableCoroutine { continuation ->
+        val decision:(Boolean)->Unit={granted->
+            if(continuation.isActive)continuation.resumeWith(Result.success(granted))
         }
+        continuation.invokeOnCancellation {
+            if(pendingVpnDecision===decision)pendingVpnDecision=null
+        }
+        requestVpnConsent(decision)
+    }
+
+    fun prepareVpnThen(onGranted:()->Unit) {
+        requestVpnConsent { granted->if(granted)onGranted() }
     }
 
     companion object {

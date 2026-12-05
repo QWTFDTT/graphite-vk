@@ -19,7 +19,7 @@ class Broker:
         self.batch_gate=threading.BoundedSemaphore(2);self.create_gate=threading.BoundedSemaphore(1)
         self.opener=urllib.request.build_opener(NoRedirect())
         self.token_value=None;self.token_until=0;self.last_error=None
-        self.cache={};self.last_create=0;self.generation=0
+        self.cache={};self.inflight={};self.last_create=0;self.generation=0
         self.cooldown_until=0;self.blocked=False
         state=self._read('vk-backoff.json') or {}
         self.cooldown_until=min(float(state.get('until',0)),time.time()+3600)
@@ -200,34 +200,64 @@ class Broker:
             return dict(u=user,p=password,urls=urls,expiresAt=int(time.time())+240)
         finally:self.join_gate.release()
 
+    def _joined_credentials(self,hashed,generation):
+        # Share only an identical assigned-call join in the same session generation.
+        # No extra retries and no increase of the global VK request concurrency.
+        key=(generation,hashed)
+        with self.cache_lock:
+            cached=self.cache.get(hashed)
+            if cached and cached['expiresAt']>time.time()+30:return dict(cached)
+            pending=self.inflight.get(key)
+            leader=pending is None
+            if leader:
+                pending=concurrent.futures.Future()
+                self.inflight[key]=pending
+        if not leader:
+            try:return dict(pending.result(timeout=110))
+            except concurrent.futures.TimeoutError:raise BrokerError(503,'VK_BROKER_BUSY')
+        try:
+            result=self._join(hashed)
+            with self.lock:
+                if self.generation!=generation:raise BrokerError(409,'VK_SESSION_CHANGED')
+                with self.cache_lock:
+                    if len(self.cache)>=128 and hashed not in self.cache:self.cache.pop(next(iter(self.cache)))
+                    self.cache[hashed]=dict(result)
+            pending.set_result(dict(result))
+            return dict(result)
+        except BaseException as error:
+            pending.set_exception(error)
+            raise
+        finally:
+            with self.cache_lock:
+                if self.inflight.get(key) is pending:self.inflight.pop(key,None)
+
     def credentials(self,hashes,force=False):
         self._check_backoff()
         hashes=list(dict.fromkeys(hashes))[:10]
         if not hashes:raise BrokerError(409,'VK_CALLS_NOT_ASSIGNED')
-        if not self.batch_gate.acquire(blocking=False):raise BrokerError(503,'VK_BROKER_BUSY')
-        try:
-            with self.lock:
-                self._session_token();generation=self.generation
-            out={};missing=[];now=time.time()
+        with self.lock:
+            self._session_token();generation=self.generation
             with self.cache_lock:
+                now=time.time()
                 self.cache={h:c for h,c in self.cache.items() if c['expiresAt']>now+30}
                 for h in hashes:
                     if force and h in self.cache and self.cache[h]['expiresAt']<now+230:self.cache.pop(h,None)
-                    if h in self.cache:out[h]=dict(self.cache[h])
-                    else:missing.append(h)
+                out={h:dict(self.cache[h]) for h in hashes if h in self.cache}
+                missing=[h for h in hashes if h not in out]
+            # A warm subscription must not fail just because cold batches are busy.
+            if not missing:return out
+        # Bounded local waiting is not a VK retry. Keep the existing 2-batch/3-join limits.
+        if not self.batch_gate.acquire(timeout=15):raise BrokerError(503,'VK_BROKER_BUSY')
+        try:
             errors=[]
             with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-                futures={pool.submit(self._join,h):h for h in missing}
+                futures={pool.submit(self._joined_credentials,h,generation):h for h in missing}
                 for future in concurrent.futures.as_completed(futures):
                     h=futures[future]
                     try:out[h]=future.result()
                     except BrokerError as e:errors.append(e)
             with self.lock:
                 if self.generation!=generation:raise BrokerError(409,'VK_SESSION_CHANGED')
-                with self.cache_lock:
-                    for h,c in out.items():
-                        if len(self.cache)>=128 and h not in self.cache:self.cache.pop(next(iter(self.cache)))
-                        self.cache[h]=dict(c)
             if not out:raise (errors[0] if errors else BrokerError(502,'VK_CREDENTIALS_UNAVAILABLE'))
             return out
         finally:self.batch_gate.release()
