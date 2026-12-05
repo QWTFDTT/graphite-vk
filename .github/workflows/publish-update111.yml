@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone https://github.com/aminmagamed738-cloud/graphite-vk.git project
+          git clone https://github.com/QWTFDTT/graphite-vk.git project
           cd project
           fail() {
             rc=$?

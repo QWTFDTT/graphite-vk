@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 export BASE="$1"
-export GH_REPO=aminmagamed738-cloud/graphite-vk
+export GH_REPO=QWTFDTT/graphite-vk
 python3 - <<'PY'
 import os,json,urllib.request,pathlib,hashlib,subprocess,re
 m=json.load(open('tooling/release111.json'));out=pathlib.Path('release-assets');out.mkdir(exist_ok=True)
@@ -41,7 +41,7 @@ adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 python3 tooling/graphite_update_smoke_111.py candidate release-assets/Graphite-1.1.1-universal.apk >/tmp/ui111.log 2>&1
 gh release edit v1.1.1 --draft=false --prerelease=false --latest
-curl -fL --retry 2 --max-time 120 https://github.com/aminmagamed738-cloud/graphite-vk/releases/download/v1.0.0/Graphite-1.0.0-universal.apk -o /tmp/Graphite-1.0.0.apk
+curl -fL --retry 2 --max-time 120 https://github.com/QWTFDTT/graphite-vk/releases/download/v1.0.0/Graphite-1.0.0-universal.apk -o /tmp/Graphite-1.0.0.apk
 printf '%s  %s\n' b4a3bfd058dc484dc044f631ceefc096c32e16957041676eba899cdc09b62b85 /tmp/Graphite-1.0.0.apk | sha256sum -c -
 python3 tooling/graphite_update_smoke_111.py legacy /tmp/Graphite-1.0.0.apk >>/tmp/ui111.log 2>&1
 adb emu kill || true
