@@ -61,7 +61,7 @@ jobs:
           assert len(manifest['artifacts'])==4
           for item in manifest['artifacts']:
               name=item['name'];print('Verifying',name,flush=True)
-              assert re.fullmatch(r'Graphite-1\.2\.3-(arm64-v8a|armeabi-v7a|x86_64|universal)\.apk',name)
+              assert re.fullmatch(r'Graphite-1\.2\.4-(arm64-v8a|armeabi-v7a|x86_64|universal)\.apk',name)
               assert 0<item['bytes']<100*1024*1024
               target=output/name
               with urllib.request.urlopen(os.environ['ARTIFACT_BASE']+'/'+name,timeout=124,context=ssl.create_default_context(cafile='tooling/release123-ca.pem')) as src,target.open('wb') as dst:
