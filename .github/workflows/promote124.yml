@@ -1,0 +1,66 @@
+name: Make verified Graphite 1.2.4 the latest release
+on:
+  push:
+    branches: [main]
+    paths: [tooling/promote124-request.json]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: release-metadata-124
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify published assets and passing Android regression
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/releases/tags/v1.2.4" > /tmp/release.json
+          gh api "repos/$GH_REPO/actions/runs/47574261718" > /tmp/qa.json
+          python3 - <<'PY'
+          import json,pathlib
+          req=json.loads(pathlib.Path('tooling/promote124-request.json').read_text())
+          assert req['version']=='1.2.4' and req['makeLatest'] is True
+          r=json.loads(pathlib.Path('/tmp/release.json').read_text())
+          qa=json.loads(pathlib.Path('/tmp/qa.json').read_text())
+          assert qa['conclusion']=='success' and qa['name']=='QA Android-verified Graphite 1.2.4'
+          assert r['tag_name']=='v1.2.4' and not r['draft']
+          expected={
+            'Graphite-1.2.4-arm64-v8a.apk':(29366741,'7c97495510902e4ef4e06b8de8a8f4678a3b0e775818737c30e51f03e1e75c24'),
+            'Graphite-1.2.4-armeabi-v7a.apk':(29927321,'e34ff1a10b3c4016301ac8349dd9ce80470187dd636dc714107c6f114bc6a083'),
+            'Graphite-1.2.4-x86_64.apk':(30079201,'cf465553860b1281f55da55fd0e9cfc6c109f8b1780b6eb243cbc7b08c6ea166'),
+            'Graphite-1.2.4-universal.apk':(45863858,'7b7dddcd50412a63301a4e4337f706a3d3ecb9d40c24a7738d99fe816fcb9317')}
+          assets={a['name']:a for a in r['assets']}
+          assert len([n for n in assets if n.endswith('.apk')])==4
+          for n,(size,digest) in expected.items():
+            a=assets[n];assert a['state']=='uploaded' and a['size']==size and a['digest']=='sha256:'+digest
+          old='Предварительный выпуск с исправлениями. Скорость на физическом телефоне и переходы Wi-Fi/mobile этим выпуском ещё не подтверждены.'
+          new='Выпуск с исправлениями, выбранный основным для обновления. Скорость на физическом телефоне и переходы Wi-Fi/mobile этим выпуском ещё не подтверждены.'
+          body=r['body'].replace(old,new)
+          assert old not in body and new in body
+          pathlib.Path('/tmp/promote.json').write_text(json.dumps(dict(draft=False,prerelease=False,make_latest='true',body=body),ensure_ascii=False))
+          pathlib.Path('/tmp/release-id').write_text(str(r['id']))
+          PY
+      - name: Set current release as latest without touching APKs or tag
+        run: |
+          set -euo pipefail
+          ID=$(cat /tmp/release-id)
+          gh api --method PATCH "repos/$GH_REPO/releases/$ID" --input /tmp/promote.json > /tmp/updated.json
+          gh api "repos/$GH_REPO/releases/latest" > /tmp/latest.json
+          python3 - <<'PY'
+          import json,pathlib
+          r=json.loads(pathlib.Path('/tmp/latest.json').read_text())
+          old=json.loads(pathlib.Path('/tmp/release.json').read_text())
+          assert r['tag_name']=='v1.2.4' and not r['prerelease'] and not r['draft']
+          assert r['target_commitish']==old['target_commitish']
+          assert {a['id']:a['digest'] for a in r['assets']}=={a['id']:a['digest'] for a in old['assets']}
+          print('Latest is v1.2.4; existing signed assets and source are unchanged.')
+          PY
