@@ -1,0 +1,27 @@
+{
+  "generated_seed_pass": 24576,
+  "generated_seed_fail": 0,
+  "suites": {
+    "client-final": {
+      "seed_pass": 16384,
+      "seed_fail": 0,
+      "test_pass": 16411,
+      "failures": []
+    },
+    "server-order-final": {
+      "seed_pass": 8192,
+      "seed_fail": 0,
+      "test_pass": 8222,
+      "failures": []
+    }
+  },
+  "android_jvm": {
+    "tests": 45,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "python_unittest": 58,
+  "race_detector": true,
+  "apk_built": false
+}

@@ -7,6 +7,7 @@ import (
 	"log"
 	"math/rand"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -153,6 +154,13 @@ func RunSession(
 	stats *Stats,
 	allocateGate <-chan time.Time,
 ) (bool, error) {
+	pathMetrics := os.Getenv("GRAPHITE_PATH_METRICS") == "1"
+	var pathUpPackets, pathUpBytes, pathDownPackets, pathDownBytes, pathReturnDrops atomic.Uint64
+	defer func() {
+		if pathMetrics {
+			log.Printf("[PATH] worker=%d up_packets=%d up_bytes=%d down_packets=%d down_bytes=%d return_drops=%d", sessionID, pathUpPackets.Load(), pathUpBytes.Load(), pathDownPackets.Load(), pathDownBytes.Load(), pathReturnDrops.Load())
+		}
+	}()
 	configDelivered := false
 	var firstWrapUp uint32
 	var firstWrapDown uint32
@@ -619,6 +627,10 @@ func RunSession(
 				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Отправлен ПЕРВЫЙ пакет в соединение (%d байт)", sessionID, len(pkt))
 			}
 			_, writeErr := activeConn.Write(pkt)
+			if pathMetrics && writeErr == nil {
+				pathUpPackets.Add(1)
+				pathUpBytes.Add(uint64(len(pkt)))
+			}
 			putPktBuf(pkt)
 			if writeErr != nil {
 				log.Printf("[ВОРКЕР #%d] Ошибка Writer: %v", sessionID, writeErr)
@@ -660,6 +672,10 @@ func RunSession(
 				continue
 			}
 			liveness.noteRx(time.Now())
+			if pathMetrics {
+				pathDownPackets.Add(1)
+				pathDownBytes.Add(uint64(n))
+			}
 
 			if atomic.CompareAndSwapUint32(&firstWireRead, 0, 1) {
 				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Получен ПЕРВЫЙ пакет из соединения (%d байт)", sessionID, n)
@@ -673,6 +689,9 @@ func RunSession(
 				putPktBuf(pkt)
 				return
 			default:
+				if pathMetrics {
+					pathReturnDrops.Add(1)
+				}
 				// ReturnCh полон — пакет дропается, но эта горутина не
 				// блокируется. Раньше здесь не было default: если writeLoop
 				// не успевал разгружать ReturnCh (например TUN.Write тормозит

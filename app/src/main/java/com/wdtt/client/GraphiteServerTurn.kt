@@ -94,7 +94,7 @@ object GraphiteServerTurn {
             cfg.assignedCalls.value=requested
             // Server-selected calls replace stale local links; the subscriber cannot create calls.
             val store=SettingsStore(context)
-            store.save(store.peer.first(),creds.keys.joinToString(","),"",workers,"udp",9000)
+            store.save(store.peer.first(),creds.keys.joinToString(","),"",workers,"udp",9000,serverAccountWorkers=workers)
             cachedLink=link;cached=creds;cachedUntil=expiry
         }
     }
@@ -187,7 +187,8 @@ object GraphiteAdminVpn {
         val token=access.optString("subscriptionToken")
         require(token.matches(Regex("[0-9a-f]{64}"))){"Сервер не выдал личный доступ администратора"}
         require(cfg.activeServerId.value.isBlank()||cfg.activeServerId.value==server.id){"Выбран другой сервер. Повторите подключение."}
-        GraphiteSubscriptions.import(context,GraphiteAdminApi.subscriptionLink(server,token)).getOrThrow()
+        require(cfg.vpnSource.value=="admin"){"Профиль VPN изменён. Повторите подключение."}
+        GraphiteSubscriptions.import(context,GraphiteAdminApi.subscriptionLink(server,token),adminManaged=true).getOrThrow()
         GraphiteServerTurn.prepareStart(context)
     }
 }

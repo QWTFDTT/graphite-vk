@@ -121,10 +121,10 @@ func (b *wgOrderBuffer) push(p []byte, now time.Time, emit func([]byte)) {
 		for _, state := range b.streams {
 			b.flush(state, emit)
 		}
-		if n < s.next {
-			emit(p)
-			return
-		}
+		// Capacity flushing may have made this packet contiguous. Re-evaluate
+		// against the advanced cursor instead of needlessly waiting a window.
+		b.push(p, now, emit)
+		return
 	}
 	s.pending[n] = p
 	b.size++

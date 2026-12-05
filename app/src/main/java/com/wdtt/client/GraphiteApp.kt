@@ -201,6 +201,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     val preparedCalls by cfg.preparedCalls.collectAsStateWithLifecycle()
     val assignedCalls by cfg.assignedCalls.collectAsStateWithLifecycle()
     val role by cfg.role.collectAsStateWithLifecycle()
+    val vpnSource by cfg.vpnSource.collectAsStateWithLifecycle()
     val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"VPN включён";else->"VPN выключен"}
     val stateColor=if(running)Color(0xFF9DE6C1) else if(connecting||reconnecting)Color(0xFFFFD38A) else Color(0xFFC6CBD3)
     val transition=rememberInfiniteTransition(label="silver")
@@ -227,7 +228,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                             commandMutex.withLock {
                                 if(running||connecting||reconnecting) TunnelControl.stop(ctx)
                                 else {
-                                    if(role=="user") {
+                                    if(!graphiteUsesAdminVpn(role,cfg.vpnSource.value)) {
                                         GraphiteServerTurn.prepareStart(ctx)
                                     } else {
                                         GraphiteAdminVpn.prepareStart(ctx)
@@ -252,6 +253,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
         Spacer(Modifier.height(16.dp))
         Text(if(running)"●  ВКЛЮЧЁН · нажмите для отключения" else if(connecting||reconnecting)"Подключение · нажмите для отмены" else "Нажмите большую кнопку, чтобы включить",style=MaterialTheme.typography.bodyMedium,color=stateColor)
         Spacer(Modifier.height(28.dp))
+        if(role=="admin")Text(if(vpnSource=="subscription")"Профиль VPN: выбранная подписка" else "Профиль VPN: личный доступ администратора",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(role=="admin")Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Metric("Транспорт","VK TURN",Modifier.weight(1f))
             Metric("Потоки",if(running)workers.toString() else "—",Modifier.weight(1f))
@@ -368,6 +370,10 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
     val running by TunnelManager.running.collectAsStateWithLifecycle()
     val cfg=remember{GraphiteConfig.get(ctx)}
     val mode by cfg.role.collectAsStateWithLifecycle()
+    val source by cfg.vpnSource.collectAsStateWithLifecycle()
+    val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
+    var subscriptionDialog by remember{mutableStateOf(false)}
+    if(subscriptionDialog)GraphiteSubscriptionDialog{subscriptionDialog=false}
     val interval by store.updateCheckIntervalHours.collectAsStateWithLifecycle(12)
     LaunchedEffect(Unit){workers=store.vkAccountWorkersPerHash.first().toFloat()}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -377,6 +383,12 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
             SettingAction("Режим: "+if(mode=="admin")"администратор" else "пользователь",Icons.Outlined.ManageAccounts){cfg.setRole("")}
             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             SettingAction("Диагностика",Icons.Outlined.Terminal,onLogs)
+        }
+        if(mode=="admin")GraphitePanel {
+            Text("Профиль VPN",style=MaterialTheme.typography.titleMedium)
+            Text(if(source=="subscription")"Используется выбранная подписка. Её звонки не заменяются личным доступом администратора." else "Личный доступ администратора: по умолчанию 1 звонок × 4 соединения. Это не параметры других созданных пользователей.",style=MaterialTheme.typography.bodyMedium)
+            OutlinedButton(enabled=!running&&!connecting,onClick={subscriptionDialog=true}){Text("Выбрать подписку для VPN")}
+            TextButton(enabled=!running&&!connecting&&source!="admin",onClick={cfg.selectVpnSource("admin")}){Text("Использовать личный доступ администратора")}
         }
         GraphitePanel {
             Row(verticalAlignment=Alignment.CenterVertically) {

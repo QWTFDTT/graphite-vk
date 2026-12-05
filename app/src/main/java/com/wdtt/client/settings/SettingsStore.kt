@@ -629,7 +629,9 @@ class SettingsStore(context: Context) {
         protocol: String,
         listenPort: Int,
         sni: String = "",
+        serverAccountWorkers: Int? = null,
     ) {
+        require(serverAccountWorkers==null || serverAccountWorkers in 1..8){"Неверный серверный лимит соединений"}
         dataStore.edit { prefs ->
             val cleanVkHashes = vkHashes.split(Regex("[,\\s\\n]+"))
                 .map { stripVkUrlStatic(it) }
@@ -641,6 +643,7 @@ class SettingsStore(context: Context) {
             prefs[VK_HASHES] = cleanVkHashes
             prefs[SECONDARY_VK_HASH] = secondaryVkHash
             prefs[WORKERS_PER_HASH] = workersPerHash
+            serverAccountWorkers?.let { prefs[VK_ACCOUNT_WORKERS_PER_HASH] = it }
             prefs[PROTOCOL] = protocol
             prefs[LISTEN_PORT] = listenPort
             prefs[SNI] = sni
