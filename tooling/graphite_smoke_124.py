@@ -20,7 +20,13 @@ def fill(index,value):
  old=n.get('text','')
  ui.adb('shell','input','keyevent','123')
  if old:ui.adb('shell','input','keyevent',*(['67']*min(len(old),256)))
- ui.adb('shell','input','text',shlex.quote(value));ui.adb('shell','input','keyevent','4');time.sleep(.4)
+ # Throttle adb key injection; long URL input otherwise overruns Compose on CI.
+ for offset in range(0,len(value),16):
+  ui.adb('shell','input','text',shlex.quote(value[offset:offset+16]));time.sleep(.2)
+ time.sleep(.7)
+ if len(value)>100:
+  actual=fields()[index].get('text','');assert actual==value,('Long fixture input was truncated',len(actual),len(value))
+ ui.adb('shell','input','keyevent','4');time.sleep(.4)
 def entry():return dict(password=USER,label='Demo user',vk_hash=HASH,max_devices=1,call_limit=1,workers_per_call=1,subscription_token=TOKEN)
 class API(http.server.BaseHTTPRequestHandler):
  def log_message(self,*args):pass
