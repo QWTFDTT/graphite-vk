@@ -1,0 +1,10 @@
+{
+  "resource": "ic_stat_connected",
+  "viewport": "24x24",
+  "monochrome": true,
+  "transparent_background": true,
+  "optical_inset_dp": 1,
+  "source_sha256": "5555b8dcc44f6716d5da83a5a5f1a218e88748a86f5c66c489e3393c06f81e88",
+  "visual_preview": "light and dark backgrounds inspected; no opaque square or clipping",
+  "device_notification_test": false
+}
