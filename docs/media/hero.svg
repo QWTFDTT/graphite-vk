@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320">
+<defs><linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FAFBFC"/><stop offset=".48" stop-color="#7D8592"/><stop offset=".75" stop-color="#E0E4EB"/><stop offset="1" stop-color="#626B79"/></linearGradient></defs>
+<rect width="1200" height="320" rx="20" fill="#101114"/>
+<path d="M0 254H1200" stroke="#30343D"/>
+<g transform="translate(48 49)"><path d="M76 0L142 38V114L76 152L10 114V38Z" fill="url(#metal)"/><path d="M76 37L109 56L43 94V56Z M77 91L110 110L104 120L71 101Z" fill="#101114"/></g>
+<g font-family="Arial, sans-serif">
+<text x="238" y="109" fill="#F1F3F6" font-size="64" font-weight="700" letter-spacing="8">GRAPHITE</text>
+<text x="240" y="157" fill="#C0C6D0" font-size="26">Твой VPS. Понятный VPN.</text>
+<text x="240" y="200" fill="#929BA9" font-size="19">Android · VK TURN · WireGuard</text>
+<text x="50" y="293" fill="#C0C6D0" font-size="17">Подписка для пользователя</text>
+<text x="456" y="293" fill="#C0C6D0" font-size="17">Управление для администратора</text>
+<text x="974" y="293" fill="#929BA9" font-size="17">Открытый код ↗</text>
+</g></svg>
