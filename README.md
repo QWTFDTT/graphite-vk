@@ -2,9 +2,15 @@
 
 Android-клиент: **WireGuard поверх VK TURN / DTLS**, свой VPS и управление доступом по личным подпискам. Открытый код, GPL-3.0.
 
-**[Скачать APK 1.2.4](https://github.com/QWTFDTT/graphite-vk/releases/tag/v1.2.4)** · [Что изменилось](https://github.com/QWTFDTT/graphite-vk/blob/fix/stability-1.2.4/RELEASE-NOTES-1.2.4.md) · [Проверки Android](https://github.com/QWTFDTT/graphite-vk/blob/fix/stability-1.2.4/docs/qa/1.2.4/README.md) · [Сообщить о проблеме](https://github.com/QWTFDTT/graphite-vk/issues)
+**[Скачать APK 1.2.5](https://github.com/QWTFDTT/graphite-vk/releases/tag/v1.2.5)** · [Что изменилось](https://github.com/QWTFDTT/graphite-vk/blob/fix/repository-1.2.5/RELEASE-NOTES-1.2.5.md) · [Проверки Android](https://github.com/QWTFDTT/graphite-vk/blob/fix/repository-1.2.5/docs/qa/1.2.5/README.md) · [Сообщить о проблеме](https://github.com/QWTFDTT/graphite-vk/issues)
 
-> Для большинства телефонов подойдёт **universal.apk**. Обновляйте поверх установленного Graphite, не удаляя приложение. Основной выпуск — **1.2.4**. Тесты не заменяют проверку вашего телефона и сети.
+> Для большинства телефонов подойдёт **universal.apk**. Обновляйте поверх установленного Graphite, не удаляя приложение. Основной выпуск — **1.2.5**. Тесты не заменяют проверку вашего телефона и сети.
+
+## После переименования репозитория
+
+Новый адрес: **https://github.com/QWTFDTT/graphite-vk**.
+
+Если установлена 1.2.4 или более старая версия, **один раз скачайте APK 1.2.5 вручную и установите поверх приложения**. Старые сборки проверяют прежнего владельца и могут отклонять новые ссылки загрузки. Не удаляйте приложение: подпись 1.2.5 прежняя, данные сохраняются при штатном обновлении Android. Начиная с 1.2.5 источник обновлений и проверка APK используют новый адрес.
 
 ## Подключиться
 
@@ -33,7 +39,7 @@ Android-клиент: **WireGuard поверх VK TURN / DTLS**, свой VPS и
 - **Уведомление:** полная монохромная маска Graphite с безопасными отступами. Android отображает значок статуса монохромно, не как цветную launcher-иконку.
 - **Брокер VK:** одинаковые одновременные запросы одного назначенного звонка объединяются. Готовый кэш доступен независимо от очереди холодных запросов; защитные лимиты и backoff сохранены.
 
-**Проверено:** 50 JVM-тестов, 74 Python-теста, исходная подпись всех четырёх APK, SHA-256 и 16 KiB alignment. Android-регрессии используют только loopback SSH/HTTPS: настройка и отмена VPS, подтверждение/отмена/ошибка удаления, первое системное разрешение VPN и запуск foreground-службы. Это **не** сквозной тест реального VPN-трафика.
+**Проверено:** 53 JVM-теста, 74 Python-теста, исходная подпись всех четырёх APK, SHA-256 и 16 KiB alignment. Android-регрессии используют только loopback SSH/HTTPS: настройка и отмена VPS, подтверждение/отмена/ошибка удаления, первое системное разрешение VPN и запуск foreground-службы. Это **не** сквозной тест реального VPN-трафика.
 
 ## Как это устроено
 
@@ -49,8 +55,8 @@ VK TURN / DTLS → WireGuard → выход через VPS
 
 Больше звонков не означает линейного прироста скорости. Результат зависит от сети и CPU телефона, качества путей TURN, потерь, задержек и ограничений VK. Новый прирост скорости на физическом Android для 1.2.4 не заявляется.
 
-- [Предыдущие измерения и исправление ACK](https://github.com/QWTFDTT/graphite-vk/blob/fix/stability-1.2.4/docs/performance/2026-12-05-deep-tests.md)
-- [Очереди, отмена и экспериментальный QoS](https://github.com/QWTFDTT/graphite-vk/blob/fix/stability-1.2.4/docs/performance/2026-12-05-queue-qos.md)
+- [Предыдущие измерения и исправление ACK](https://github.com/QWTFDTT/graphite-vk/blob/fix/repository-1.2.5/docs/performance/2026-12-05-deep-tests.md)
+- [Очереди, отмена и экспериментальный QoS](https://github.com/QWTFDTT/graphite-vk/blob/fix/repository-1.2.5/docs/performance/2026-12-05-queue-qos.md)
 - [Оставшаяся приёмка и известные ограничения](https://github.com/QWTFDTT/graphite-vk/issues/7)
 
 Shared-relay, reorder и экспериментальный QoS выключены по умолчанию. Шифрование, аутентификация и защита WireGuard от повторов сохраняются. **Гарантировать отсутствие блокировок VK нельзя.** CAPTCHA/подтверждения не обходятся, агрессивное пересоздание звонков не включено.
@@ -59,10 +65,10 @@ Shared-relay, reorder и экспериментальный QoS выключен
 
 ## Исходники и сборка
 
-Для исходников конкретного APK используйте **тег его выпуска**, а не историческую кодовую базу `main`. Разработка текущего исправления: `fix/stability-1.2.4`.
+Для исходников конкретного APK используйте **тег его выпуска**, а не историческую кодовую базу `main`. Разработка текущего исправления: `fix/repository-1.2.5`.
 
 ```sh
-git checkout v1.2.4
+git checkout v1.2.5
 ./gradlew --no-daemon --max-workers=1 :app:testDebugUnitTest :app:assembleRelease
 ```
 
