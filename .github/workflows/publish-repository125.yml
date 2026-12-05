@@ -65,6 +65,8 @@ jobs:
           assert qa['result']=='pass'
           assert 'first_permission_resumes_preparation_and_foreground_service' in qa['checks']
           assert 'delete_confirm_revokes_and_refreshes' in qa['checks']
+          assert 'source_link_uses_renamed_repository' in qa['checks']
+          assert 'updater_uses_renamed_owner_without_old_namespace' in qa['checks']
           assert pathlib.Path('packaged/tooling/release125.json').read_bytes()==pathlib.Path('tooling/release125.json').read_bytes()
           tools=sorted(pathlib.Path(os.environ['ANDROID_HOME']).glob('build-tools/*/apksigner'))[-1].parent
           for a in m['artifacts']:
