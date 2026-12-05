@@ -2,8 +2,8 @@ package com.wdtt.client
 import org.junit.Assert.*
 import org.junit.Test
 class GraphiteReleasePolicyTest {
- private val apk="https://github.com/QWTFDTT/graphite-vk/releases/download/v1.1.1/Graphite-1.1.1-universal.apk"
- private fun r(tag:String="v1.1.1",url:String?=apk,preview:Boolean=false,source:RemoteVersionSource=RemoteVersionSource.Release)=AppReleaseInfo(tag,"https://github.com/QWTFDTT/graphite-vk/releases/tag/$tag",source,url,isPrerelease=preview)
+ private val apk="https://github.com/aminmagamed738-cloud/graphite-vk/releases/download/v1.1.1/Graphite-1.1.1-universal.apk"
+ private fun r(tag:String="v1.1.1",url:String?=apk,preview:Boolean=false,source:RemoteVersionSource=RemoteVersionSource.Release)=AppReleaseInfo(tag,"https://github.com/aminmagamed738-cloud/graphite-vk/releases/tag/$tag",source,url,isPrerelease=preview)
  @Test fun bareNewerTagNeverHidesRelease(){val s=r("v1.0.0");assertEquals(s,chooseInstallableGraphiteRelease(listOf(s,r("v9.0.0",null,source=RemoteVersionSource.Tag)),false))}
  @Test fun bareTagAloneIsNotUpdate(){assertNull(chooseInstallableGraphiteRelease(listOf(r(url=null,source=RemoteVersionSource.Tag)),true))}
  @Test fun missingApkSkipped(){assertEquals("v1.0.0",chooseInstallableGraphiteRelease(listOf(r("v2.0.0",null),r("v1.0.0")),true)?.versionTag)}
