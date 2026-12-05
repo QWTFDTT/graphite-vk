@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/home/runner/work/graphite-vk/graphite-vk/tooling/graphite_smoke_124.py", line 96, in main
+    tap('Удалить');wait('Удалить пользователя?');tap('Удалить');wait('Fixture delete failure')
+                                                                ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/graphite-vk/graphite-vk/tooling/graphite_smoke_124.py", line 15, in wait
+    def wait(label,seconds=45):ui.wait_text(label,seconds)
+                               ~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/home/runner/work/graphite-vk/graphite-vk/tooling/graphite_update_smoke_111.py", line 29, in wait_text
+    raise AssertionError('UI not reached: '+label)
+AssertionError: UI not reached: Fixture delete failure
