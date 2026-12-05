@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone https://github.com/aminmagamed738-cloud/graphite-vk.git project
+          git clone https://github.com/QWTFDTT/graphite-vk.git project
           cd project
           trap 'rc=$?; mkdir -p docs; cp /tmp/graphite-publish.log docs/publication-diagnostics.txt; git config user.name graphite-build-bot; git config user.email 41898282+github-actions[bot]@users.noreply.github.com; git add docs/publication-diagnostics.txt; git commit -m "Record publication diagnostic without credentials"; git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main; exit $rc' ERR
           python3 - <<'PY' > /tmp/graphite-publish.log 2>&1
@@ -65,7 +65,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone https://github.com/aminmagamed738-cloud/graphite-vk.git project
+          git clone https://github.com/QWTFDTT/graphite-vk.git project
           cd project
           trap 'rc=$?; mkdir -p docs; for f in /tmp/sdk.log /tmp/avd.log /tmp/emulator.log /tmp/android-ui.log; do if [ -f "$f" ]; then echo "=== $f ==="; tail -n 100 "$f"; fi; done > docs/android-smoke-diagnostics.txt; git config user.name graphite-build-bot; git config user.email 41898282+github-actions[bot]@users.noreply.github.com; git add docs/android-smoke-diagnostics.txt; git commit -m "Record Android emulator smoke diagnostic"; git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main; exit $rc' ERR
           TAG=$(python3 -c 'import json;print(json.load(open("release-manifest.json"))["tag"])')
