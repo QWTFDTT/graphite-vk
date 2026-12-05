@@ -1,0 +1,1 @@
+PASS: Android 36 clean-install user/subscription/settings + admin-only home without legacy VK panel + explicit server setup/no-reopen; no VK login or working VPN traffic claimed.
