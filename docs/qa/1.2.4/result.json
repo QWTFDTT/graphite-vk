@@ -1,0 +1,20 @@
+{
+  "result": "pass",
+  "checks": [
+    "admin_opens_vps_before_role_commit",
+    "cancel_admin_keeps_role_choice",
+    "subscriber_has_transport_and_streams",
+    "removed_home_copy",
+    "cancel_delete_sends_no_request",
+    "failed_delete_preserves_user",
+    "delete_posts_correct_user",
+    "delete_confirm_revokes_and_refreshes",
+    "import_does_not_fetch_turn",
+    "turn_not_fetched_before_consent",
+    "first_permission_resumes_preparation_and_foreground_service",
+    "no_fatal_exception"
+  ],
+  "fixture": "loopback-only synthetic SSH/HTTPS; no real VK, VPS, TURN relay or internet throughput",
+  "version": "1.2.4",
+  "physical_device_test": false
+}
