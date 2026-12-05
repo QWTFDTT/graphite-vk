@@ -4,17 +4,7 @@ Android-клиент: **WireGuard поверх VK TURN / DTLS**, свой VPS и
 
 **[Скачать APK 1.2.4](https://github.com/aminmagamed738-cloud/graphite-vk/releases/tag/v1.2.4)** · [Что изменилось](https://github.com/aminmagamed738-cloud/graphite-vk/blob/fix/stability-1.2.4/RELEASE-NOTES-1.2.4.md) · [Проверки Android](https://github.com/aminmagamed738-cloud/graphite-vk/blob/fix/stability-1.2.4/docs/qa/1.2.4/README.md) · [Сообщить о проблеме](https://github.com/aminmagamed738-cloud/graphite-vk/issues)
 
-> Для большинства телефонов подойдёт **universal.apk**. Обновляйте поверх установленного Graphite, не удаляя приложение. Выпуск 1.2.4 предварительный: тесты не заменяют проверку вашего телефона и сети.
-
-## Без лишних экранов
-
-<p>
-<img src="https://raw.githubusercontent.com/aminmagamed738-cloud/graphite-vk/fix/stability-1.2.4/docs/qa/1.2.4/03-subscriber-home.png" width="240" alt="Главный экран пользователя: VPN, транспорт и потоки" />
-<img src="https://raw.githubusercontent.com/aminmagamed738-cloud/graphite-vk/fix/stability-1.2.4/docs/qa/1.2.4/02-vps-onboarding.png" width="240" alt="Форма VPS при выборе администратора: адрес, логин, порт и пароль" />
-<img src="https://raw.githubusercontent.com/aminmagamed738-cloud/graphite-vk/fix/stability-1.2.4/docs/qa/1.2.4/06-delete-confirmation.png" width="240" alt="Подтверждение удаления пользователя" />
-</p>
-
-Реальные скриншоты подписанного APK на Android 36. Сервер и пользователь на скриншотах — синтетические локальные тестовые данные, не рабочие доступы.
+> Для большинства телефонов подойдёт **universal.apk**. Обновляйте поверх установленного Graphite, не удаляя приложение. Основной выпуск — **1.2.4**. Тесты не заменяют проверку вашего телефона и сети.
 
 ## Подключиться
 
