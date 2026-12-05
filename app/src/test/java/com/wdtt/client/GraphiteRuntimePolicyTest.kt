@@ -26,4 +26,11 @@ class GraphiteRuntimePolicyTest {
         assertEquals(listOf("a"),retainedGraphiteCalls("a,b",emptySet(),0))
         assertEquals(10,retainedGraphiteCalls((1..20).joinToString(","),emptySet(),100).size)
     }
+
+    @Test fun administratorKeepsVpnAndAdminTabs(){
+        assertEquals(listOf("VPN","Маршруты","Настройки","Админка"),graphiteTabs(true))
+    }
+    @Test fun subscriberKeepsSimpleVpnTabs(){
+        assertEquals(listOf("VPN","Маршруты","Настройки"),graphiteTabs(false))
+    }
 }

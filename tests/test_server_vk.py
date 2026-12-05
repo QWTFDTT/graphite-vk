@@ -183,4 +183,86 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual({'ok':True},gateway.dispatch('POST','/admin/passwords',form))
             native.assert_called_once_with('POST','/admin/passwords',form,'')
 
+class AdministratorVpnTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.data={};self.created=0
+        self.entry=dict(password='personal-access',subscription_token=TOKEN,vk_hash=HASH,expires_at=int(time.time())+9999,is_deactivated=False)
+        self.patches=[patch.object(gateway,'ROOT',pathlib.Path(self.temp.name)),patch.object(gateway,'NATIVE_HTTPS',False),patch.object(gateway,'VK_BROKER'),patch.object(gateway,'dispatch_legacy',self.create),patch.object(gateway,'find_entry',self.find),patch.object(gateway,'read_state',lambda:{}),patch.object(gateway,'save_state',lambda x:None),patch.object(gateway,'normalized',lambda e,m:e)]
+        for p in self.patches:p.start()
+        gateway.VK_BROKER.status.return_value=dict(configured=True,needsReauth=False,retryAfter=0)
+        gateway.VK_BROKER._read.side_effect=lambda name:self.data.get(name)
+        gateway.VK_BROKER._write.side_effect=lambda name,value:self.data.update({name:dict(value)})
+        gateway.VK_BROKER.create_calls.return_value={'hashes':[HASH]}
+    def tearDown(self):
+        for p in reversed(self.patches):p.stop()
+        self.temp.cleanup()
+    def create(self,method,path,form):
+        self.created+=1;self.assertEqual('POST',method);self.assertEqual('/admin/passwords',path)
+        self.assertEqual('1',form['call_limit']);self.assertEqual('4',form['workers_per_call']);self.assertEqual('1',form['max_devices'])
+        return dict(self.entry)
+    def find(self,password):
+        self.assertEqual('personal-access',password);return dict(self.entry)
+    def test_first_start_creates_personal_access_not_master_password(self):
+        result=gateway.prepare_admin_vpn()
+        self.assertEqual({'subscriptionToken':TOKEN},result)
+        self.assertNotIn('password',result);self.assertEqual(1,self.created)
+        gateway.VK_BROKER.create_calls.assert_called_once_with(1)
+    def test_repeated_start_reuses_access_and_call(self):
+        first=gateway.prepare_admin_vpn();self.assertEqual(first,gateway.prepare_admin_vpn())
+        self.assertEqual(1,self.created);gateway.VK_BROKER.create_calls.assert_called_once_with(1)
+    def test_missing_login_does_not_create_calls(self):
+        gateway.VK_BROKER.status.return_value=dict(configured=False)
+        with self.assertRaises(gateway.ApiError) as caught:gateway.prepare_admin_vpn()
+        self.assertEqual('VK_ADMIN_LOGIN_REQUIRED',caught.exception.message)
+        gateway.VK_BROKER.create_calls.assert_not_called();self.assertEqual(0,self.created)
+    def test_required_confirmation_is_not_bypassed(self):
+        gateway.VK_BROKER.status.return_value=dict(configured=True,needsReauth=True)
+        with self.assertRaises(gateway.ApiError):gateway.prepare_admin_vpn()
+        gateway.VK_BROKER.create_calls.assert_not_called()
+    def test_vk_backoff_is_respected(self):
+        gateway.VK_BROKER.status.return_value=dict(configured=True,retryAfter=60)
+        with self.assertRaises(gateway.ApiError) as caught:gateway.prepare_admin_vpn()
+        self.assertEqual(429,caught.exception.status)
+        gateway.VK_BROKER.create_calls.assert_not_called()
+    def test_disabled_access_is_not_silently_reenabled(self):
+        gateway.prepare_admin_vpn();self.entry['is_deactivated']=True
+        with self.assertRaises(gateway.ApiError) as caught:gateway.prepare_admin_vpn()
+        self.assertEqual(410,caught.exception.status);self.assertEqual(1,self.created)
+    def test_expired_access_does_not_duplicate_calls(self):
+        gateway.prepare_admin_vpn();self.entry['expires_at']=1
+        with self.assertRaises(gateway.ApiError):gateway.prepare_admin_vpn()
+        self.assertEqual(1,self.created)
+    def test_native_write_retry_reuses_persisted_hash(self):
+        self.data['admin-vpn.json']={'hashes':[HASH]}
+        self.assertEqual(TOKEN,gateway.prepare_admin_vpn()['subscriptionToken'])
+        gateway.VK_BROKER.create_calls.assert_not_called()
+    def test_concurrent_prepare_is_bounded(self):
+        gateway.ADMIN_VPN_LOCK.acquire()
+        try:
+            with self.assertRaises(gateway.ApiError) as caught:gateway.prepare_admin_vpn()
+            self.assertEqual(503,caught.exception.status)
+        finally:gateway.ADMIN_VPN_LOCK.release()
+    def test_native_https_mode_uses_regular_native_access(self):
+        with patch.object(gateway,'NATIVE_HTTPS',True),patch.object(gateway,'native_https',return_value=dict(self.entry)) as native:
+            self.assertEqual(TOKEN,gateway.prepare_admin_vpn()['subscriptionToken'])
+            self.assertEqual('/admin/passwords',native.call_args.args[1])
+
+class CallCleanupTests(unittest.TestCase):
+    def test_full_vk_urls_are_preserved_as_assignments(self):
+        self.assertEqual({HASH},gateway.assigned_call_hashes([{'vk_hash':'https://vk.com/call/join/'+HASH}]))
+    def test_unknown_assignments_fail_closed(self):
+        with self.assertRaises(gateway.ApiError):gateway.assigned_call_hashes([{'vk_hash':'unknown-format'}])
+    def test_cleanup_never_finishes_assigned_or_pending_self_access(self):
+        unused='c'*32;pending='d'*32
+        with patch.object(gateway,'NATIVE_HTTPS',False),patch.object(gateway,'all_entries',return_value=[{'vk_hash':HASH}]),patch.object(gateway,'VK_BROKER') as broker:
+            broker._read.side_effect=lambda name:({'hashes':[pending]} if name=='admin-vpn.json' else [{'hash':h} for h in [HASH,pending,unused]])
+            broker.finish_calls.return_value={'finished':[unused]}
+            self.assertEqual({'finished':1,'remaining':0},gateway.cleanup_unused_calls())
+            broker.finish_calls.assert_called_once_with([unused])
+    def test_empty_cleanup_makes_no_vk_requests(self):
+        with patch.object(gateway,'NATIVE_HTTPS',False),patch.object(gateway,'all_entries',return_value=[]),patch.object(gateway,'VK_BROKER') as broker:
+            broker._read.side_effect=lambda name:({} if name=='admin-vpn.json' else [])
+            self.assertEqual({'finished':0,'remaining':0},gateway.cleanup_unused_calls())
+            broker.finish_calls.assert_not_called()
+
 if __name__=='__main__':unittest.main(verbosity=2)

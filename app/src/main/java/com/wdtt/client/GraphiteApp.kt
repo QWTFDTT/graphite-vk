@@ -70,7 +70,7 @@ private fun GraphiteRoot(store:SettingsStore) {
     val scope=rememberCoroutineScope()
     val cfg=remember{GraphiteConfig.get(ctx)}
     val mode by cfg.role.collectAsStateWithLifecycle()
-    val pager=rememberPagerState(pageCount={3})
+    val pager=rememberPagerState(pageCount={graphiteTabs(mode=="admin").size})
     LaunchedEffect(mode){pager.scrollToPage(0)}
     val autoInterval by store.updateCheckIntervalHours.collectAsStateWithLifecycle(12)
     var autoUpdate by remember { mutableStateOf<AppReleaseInfo?>(null) }
@@ -108,9 +108,10 @@ private fun GraphiteRoot(store:SettingsStore) {
                 }
                 HorizontalPager(pager,modifier=Modifier.weight(1f),verticalAlignment=Alignment.Top) { page ->
                     when(page) {
-                        0 -> if(mode=="admin") GraphiteAdminPage() else TunnelPage(store,onSetup={setup=true})
+                        0 -> TunnelPage(store,onSetup={if(mode=="admin")scope.launch{pager.animateScrollToPage(3)} else setup=true})
                         1 -> RoutingPage(store)
-                        2 -> SettingsPage(store,onLogs={logs=true},onSetup={setup=true})
+                        2 -> SettingsPage(store,onLogs={logs=true},onSetup={if(mode=="admin")scope.launch{pager.animateScrollToPage(3)} else setup=true})
+                        3 -> GraphiteAdminPage()
                     }
                 }
             }
@@ -151,8 +152,8 @@ private fun GraphiteMark(modifier:Modifier=Modifier) {
 
 @Composable
 private fun GraphiteDock(admin:Boolean,page:Int,onPage:(Int)->Unit,modifier:Modifier=Modifier) {
-    val icons=listOf(if(admin)Icons.Outlined.AdminPanelSettings else Icons.Outlined.PowerSettingsNew,Icons.Outlined.AltRoute,Icons.Outlined.Tune)
-    val labels=listOf(if(admin)"Админка" else "VPN","Маршруты","Настройки")
+    val icons=listOf(Icons.Outlined.PowerSettingsNew,Icons.Outlined.AltRoute,Icons.Outlined.Tune)+(if(admin)listOf(Icons.Outlined.AdminPanelSettings)else emptyList())
+    val labels=graphiteTabs(admin)
     val position by animateFloatAsState(page.toFloat(),spring(dampingRatio=.82f,stiffness=360f),label="dock")
     BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=10.dp)
         .clip(RoundedCornerShape(32.dp))
@@ -217,7 +218,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
             Box(Modifier.size(156.dp).clip(CircleShape).background(Brush.linearGradient(if(running)listOf(Color(0xFF5D8D79),Color(0xFF254A3A),Color(0xFF142B22))else listOf(Color(0xFF464B55),Color(0xFF25282F),Color(0xFF14161B))))
                 .border(1.dp,Color(0xFF555B65),CircleShape).clickable(role=Role.Button) {
                     if(busy||running||connecting||reconnecting){startJob?.cancel();TunnelControl.stop(ctx);busy=false;return@clickable}
-                    if(peer.isBlank()){onSetup();return@clickable}
+                    if(peer.isBlank()&&role!="admin"){onSetup();return@clickable}
                     busy=true
                     startJob=scope.launch {
                         try {
@@ -227,9 +228,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                                     if(role=="user") {
                                         GraphiteServerTurn.prepareStart(ctx)
                                     } else {
-                                        VkAccountSetup.enableAndLogin(ctx).getOrThrow()
-                                        GraphiteCallPool.ensure(ctx).getOrThrow()
-                                        loggedIn=VkAuthWebViewManager.hasVkSessionCookie()
+                                        GraphiteAdminVpn.prepareStart(ctx)
                                     }
                                     val attempt=currentCoroutineContext()[Job]
                                     ensureActive()
@@ -368,7 +367,7 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Настройки",style=MaterialTheme.typography.headlineLarge)
         GraphitePanel {
-            if(mode=="user")SettingAction("Подписка",Icons.Outlined.Dns,onSetup)
+            SettingAction(if(mode=="user")"Подписка" else "Мой сервер и VK",Icons.Outlined.Dns,onSetup)
             SettingAction("Режим: "+if(mode=="admin")"администратор" else "пользователь",Icons.Outlined.ManageAccounts){cfg.setRole("")}
             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             SettingAction("Диагностика",Icons.Outlined.Terminal,onLogs)

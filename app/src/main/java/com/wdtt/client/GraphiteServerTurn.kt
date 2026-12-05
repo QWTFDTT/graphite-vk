@@ -105,6 +105,7 @@ object GraphiteServerTurn {
                 if(found.isNotEmpty())return@withLock found
             }
             val (creds,expiry)=fetch(context,hashes.singleOrNull(),force=force)
+            require(GraphiteConfig.get(context).subscription.value==link){"Подписка изменилась. Повторите подключение."}
             cachedLink=link;cached=creds;cachedUntil=expiry
             val found=creds.filterKeys{it in hashes}
             require(found.isNotEmpty()){"Администратор изменил подписку. Отключите VPN и подключитесь заново."}
@@ -115,7 +116,7 @@ object GraphiteServerTurn {
 
 /** Administrator-only endpoints. Session cookies are sent only to the pinned own VPS. */
 object GraphiteServerVkAdmin {
-    private suspend fun request(server:ManagedServer,path:String,form:FormBody?=null):JSONObject=withContext(Dispatchers.IO){
+    internal suspend fun request(server:ManagedServer,path:String,form:FormBody?=null):JSONObject=withContext(Dispatchers.IO){
         require(server.adminApiToken.isNotBlank()&&server.adminCertPin.isNotBlank()){"Сначала подключите защищённую админку"}
         val host=if(server.ip.contains(':'))"[${server.ip}]" else server.ip
         val request=Request.Builder().url("https://$host:56002/admin/vk/$path")
@@ -140,7 +141,18 @@ object GraphiteServerVkAdmin {
     }
     suspend fun status(server:ManagedServer):Boolean=sessionStatus(server).configured
     suspend fun saveSession(context:Context,server:ManagedServer){
-        VkAccountSetup.enableAndLogin(context).getOrThrow()
+        // Only an explicit administrator action opens login. Clear stale local
+        // cookies before a fresh official login; saved server session is preserved
+        // until the broker validates its replacement.
+        withContext(Dispatchers.Main){
+            kotlinx.coroutines.suspendCancellableCoroutine<Unit>{cont->
+                CookieManager.getInstance().removeAllCookies{
+                    CookieManager.getInstance().flush()
+                    if(cont.isActive)cont.resumeWith(Result.success(Unit))
+                }
+            }
+        }
+        VkAuthWebViewManager.loginOnly(context).getOrThrow()
         val form=withContext(Dispatchers.Main){
             val cm=CookieManager.getInstance()
             FormBody.Builder().add("cookies_vk_ru",cm.getCookie("https://login.vk.ru/").orEmpty())
@@ -154,5 +166,26 @@ object GraphiteServerVkAdmin {
         val result=request(server,"calls",FormBody.Builder().add("count",count.coerceIn(1,10).toString()).build())
         val hashes=result.getJSONArray("hashes")
         return (0 until hashes.length()).map{hashes.getString(it)}
+    }
+}
+
+
+/** Administrator uses a normal revocable device access, never the server's master password. */
+object GraphiteAdminVpn {
+    private val mutex=Mutex()
+    suspend fun prepareStart(context:Context)=mutex.withLock {
+        val cfg=GraphiteConfig.get(context)
+        val store=ServersStore(context)
+        store.migrateLegacyServerIfNeeded()
+        val servers=store.servers.first()
+        val server=servers.firstOrNull{it.id==cfg.activeServerId.value}?:servers.firstOrNull()
+            ?:error("Откройте «Админка» и подключите свой сервер")
+        require(server.adminApiToken.isNotBlank()&&server.adminCertPin.isNotBlank()){"Сначала подключите защищённую админку"}
+        val access=GraphiteServerVkAdmin.request(server,"vpn/prepare",FormBody.Builder().build())
+        val token=access.optString("subscriptionToken")
+        require(token.matches(Regex("[0-9a-f]{64}"))){"Сервер не выдал личный доступ администратора"}
+        require(cfg.activeServerId.value.isBlank()||cfg.activeServerId.value==server.id){"Выбран другой сервер. Повторите подключение."}
+        GraphiteSubscriptions.import(context,GraphiteAdminApi.subscriptionLink(server,token)).getOrThrow()
+        GraphiteServerTurn.prepareStart(context)
     }
 }

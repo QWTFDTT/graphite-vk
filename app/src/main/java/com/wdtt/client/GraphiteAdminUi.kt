@@ -53,12 +53,15 @@ fun GraphiteSubscriptionDialog(onDismiss:()->Unit) {
 fun GraphiteAdminPage() {
     val ctx=LocalContext.current;val scope=rememberCoroutineScope();val store=remember{ServersStore(ctx)}
     val servers by store.servers.collectAsStateWithLifecycle(emptyList())
+    val cfg=remember{GraphiteConfig.get(ctx)}
+    val activeId by cfg.activeServerId.collectAsStateWithLifecycle()
     var selected by remember{mutableStateOf<ManagedServer?>(null)}
     var wizard by remember{mutableStateOf(false)};var inspected by remember{mutableStateOf<GraphiteServerState?>(null)}
     var busy by remember{mutableStateOf(false)};var status by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
     var vkSaved by remember{mutableStateOf(false)}
     var query by remember{mutableStateOf("")}
     var vkBusy by remember{mutableStateOf(false)}
+    var confirmCleanup by remember{mutableStateOf(false)}
     var vkStatus by remember{mutableStateOf("")}
     var entries by remember{mutableStateOf<List<AdminApiClient.AdminPassword>>(emptyList())}
     var editing by remember{mutableStateOf<AdminApiClient.AdminPassword?>(null)};var create by remember{mutableStateOf(false)}
@@ -70,8 +73,9 @@ fun GraphiteAdminPage() {
         };busy=false
     }}
     LaunchedEffect(store){store.migrateLegacyServerIfNeeded()}
-    LaunchedEffect(servers){
-        selected=servers.firstOrNull{it.id==selected?.id}?:servers.firstOrNull()
+    LaunchedEffect(servers,activeId){
+        selected=servers.firstOrNull{it.id==activeId}?:servers.firstOrNull()
+        if(selected!=null&&activeId!=selected!!.id)cfg.selectServer(selected!!.id)
     }
     LaunchedEffect(selected?.id,selected?.adminApiToken){
         vkSaved=false;vkStatus=""
@@ -88,6 +92,9 @@ fun GraphiteAdminPage() {
         Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface) {Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(selected?.name?.ifBlank{selected?.ip.orEmpty()}?:"Подключите VPS",style=MaterialTheme.typography.titleLarge)
             Text(if(selected?.adminApiToken?.isNotBlank()==true)"Защищённое управление · HTTPS" else "IP, SSH-логин, порт и пароль — один раз",style=MaterialTheme.typography.bodyMedium)
+            if(servers.size>1)servers.forEach{s->
+                TextButton(enabled=!busy,onClick={cfg.selectServer(s.id)}){Text((if(s.id==selected?.id)"✓ " else "")+s.name.ifBlank{s.ip})}
+            }
             OutlinedButton(onClick={wizard=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.Dns,null);Spacer(Modifier.width(8.dp));Text(if(selected==null)"Подключить сервер" else "Проверить / другой сервер")}
         }}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -112,6 +119,9 @@ fun GraphiteAdminPage() {
                     },modifier=Modifier.fillMaxWidth()){
                         Text(if(vkBusy)"Подтверждение…" else if(vkSaved)"Обновить вход VK на VPS" else "Войти VK и сохранить на VPS")
                     }
+                    OutlinedButton(enabled=!vkBusy&&!busy&&vkSaved,onClick={confirmCleanup=true},modifier=Modifier.fillMaxWidth()){
+                        Text("Завершить неиспользуемые звонки")
+                    }
                 }
             }
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -132,7 +142,14 @@ fun GraphiteAdminPage() {
         }
         Spacer(Modifier.height(16.dp))
     }
-    if(wizard)GraphiteServerWizard(selected,onDismiss={wizard=false},onConnected={s->scope.launch{val saved=if(servers.any{it.id==s.id}){store.updateServer(s);s}else store.addServer(s);selected=s;wizard=false;status="Сервер подключён";val settings=SettingsStore(ctx);if(settings.peer.first().isBlank()){settings.save(s.ip+":"+s.dtlsPort,"","",4,"udp",9000);settings.saveConnectionPassword(s.adminPassword)}}})
+    if(confirmCleanup)AlertDialog(onDismissRequest={confirmCleanup=false},title={Text("Завершить лишние звонки?")},text={Text("Сервер завершит только собственные звонки, которые не назначены ни одному доступу. Звонки пользователей и ваш VPN останутся нетронутыми.")},confirmButton={TextButton(onClick={
+        confirmCleanup=false
+        selected?.let{server->vkBusy=true;scope.launch{try{
+            val result=GraphiteServerVkAdmin.request(server,"calls/cleanup",okhttp3.FormBody.Builder().build())
+            vkStatus="Завершено: ${result.optInt("finished",0)} · осталось: ${result.optInt("remaining",0)}"
+        }catch(e:CancellationException){throw e}catch(e:Exception){vkStatus=e.message?:"Не удалось завершить звонки"}finally{vkBusy=false}}}
+    }){Text("Завершить")}},dismissButton={TextButton(onClick={confirmCleanup=false}){Text("Отмена")}})
+    if(wizard)GraphiteServerWizard(selected,onDismiss={wizard=false},onConnected={s->scope.launch{val saved=if(servers.any{it.id==s.id}){store.updateServer(s);s}else store.addServer(s);selected=s;cfg.selectServer(s.id);wizard=false;status="Сервер подключён";val settings=SettingsStore(ctx);if(settings.peer.first().isBlank()){settings.save(s.ip+":"+s.dtlsPort,"","",4,"udp",9000);settings.saveConnectionPassword(s.adminPassword)}}})
     if(create||editing!=null)selected?.let{s->GraphiteAccessDialog(s,editing,onDismiss={create=false;editing=null},onSaved={create=false;editing=null;refresh(s)})}
 }
 
@@ -142,7 +159,10 @@ private fun GraphiteServerWizard(existing:ManagedServer?,onDismiss:()->Unit,onCo
     var host by remember{mutableStateOf(existing?.ip.orEmpty())};var login by remember{mutableStateOf(existing?.sshLogin?:"root")};var port by remember{mutableStateOf(existing?.sshPort?:"22")};var password by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var status by remember{mutableStateOf("")};var info by remember{mutableStateOf<GraphiteServerState?>(null)}
     var trust by remember{mutableStateOf<String?>(null)};var confirmUpgrade by remember{mutableStateOf(false)};var upgradeText by remember{mutableStateOf("")}
-    fun server()=ManagedServer(existing?.id?:UUID.randomUUID().toString(),"Graphite · $host",host.trim(),login.trim(),password.ifBlank{existing?.sshPassword.orEmpty()},false,"","","",port,"1.1.1.1","1.0.0.1",existing?.adminPassword.orEmpty(),existing?.adminApiToken.orEmpty(),existing?.adminCertPin.orEmpty())
+    fun server():ManagedServer {
+        val prior=existing?.takeIf{it.ip==host.trim()&&it.sshPort==port}
+        return ManagedServer(prior?.id?:UUID.randomUUID().toString(),"Graphite · $host",host.trim(),login.trim(),password.ifBlank{prior?.sshPassword.orEmpty()},false,"","","",port,"1.1.1.1","1.0.0.1",prior?.adminPassword.orEmpty(),prior?.adminApiToken.orEmpty(),prior?.adminCertPin.orEmpty())
+    }
     fun check() {busy=true;error="";scope.launch{try{val s=server();val r=GraphiteAdminBridge.inspect(ctx,s);info=r
         if(r.compatible&&r.active&&(r.serverVk||r.nativeAdmin)&&r.token.isNotBlank()&&r.pin.isNotBlank())onConnected(s.copy(adminApiToken=r.token,adminCertPin=r.pin,adminPassword=r.mainPassword))
         else status=if(r.nativeAdmin)"WDTT уже работает. Подключим или обновим управление VK без замены сервера и перезапуска VPN." else if(r.installed&&!r.safeUpgrade)"Найден нестандартный WDTT. Автообновление заблокировано, чтобы не повредить работающий VPN. Нужна отдельная миграция." else if(r.installed)"WDTT найден. Для подписок нужна совместимая серверная версия." else "Graphite не установлен. Можно установить автоматически."

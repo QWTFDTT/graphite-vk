@@ -15,6 +15,7 @@ NATIVE_HTTPS=os.environ.get('GRAPHITE_NATIVE_HTTPS')=='1'
 STATE_LOCK=threading.RLock()
 NATIVE_LIMIT=threading.BoundedSemaphore(4)
 FAILURES={}
+ADMIN_VPN_LOCK=threading.Lock()
 VK_BROKER=Broker(ROOT)
 
 class ApiError(Exception):
@@ -170,9 +171,81 @@ def subscription_snapshot(token):
             if re.fullmatch(r'[A-Za-z0-9_-]{16,1024}',h) and h not in hashes:hashes.append(h)
         return password,hashes[:m['calls']],m['calls'],m['workers']
 
+def assigned_call_hashes(entries):
+    hashes=set()
+    for entry in entries:
+        for value in entry.get('vk_hash','').split(','):
+            value=value.strip()
+            if not value:continue
+            if value.startswith('https://'):
+                url=urllib.parse.urlsplit(value)
+                if url.hostname not in ('vk.com','vk.ru','m.vk.com','m.vk.ru') or '/call/join/' not in url.path:
+                    raise ApiError(409,'VK_CALL_ASSIGNMENT_UNAVAILABLE')
+                value=url.path.split('/call/join/',1)[1].strip('/')
+            if not re.fullmatch(r'[A-Za-z0-9_-]{16,1024}',value):raise ApiError(409,'VK_CALL_ASSIGNMENT_UNAVAILABLE')
+            hashes.add(value)
+    return hashes
+
+def cleanup_unused_calls():
+    # Same lock as administrator self-access preparation: never finish a pending
+    # self-access hash while native access creation is in progress.
+    if not ADMIN_VPN_LOCK.acquire(blocking=False):raise ApiError(503,'VK_BROKER_BUSY')
+    try:
+        with STATE_LOCK:
+            entries=native_https('GET','/admin/passwords').get('passwords',[]) if NATIVE_HTTPS else all_entries()
+            assigned=assigned_call_hashes(entries)
+            pending=VK_BROKER._read('admin-vpn.json') or {}
+            assigned.update(pending.get('hashes',[]))
+            owned=VK_BROKER._read('vk-owned-calls.json') or []
+            unused=[e['hash'] for e in owned if e['hash'] not in assigned]
+            if not unused:return {'finished':0,'remaining':0}
+            result=VK_BROKER.finish_calls(unused[:10])
+            count=len(result['finished'])
+            return {'finished':count,'remaining':max(0,len(unused)-count)}
+    finally:ADMIN_VPN_LOCK.release()
+
+def prepare_admin_vpn():
+    if not ADMIN_VPN_LOCK.acquire(blocking=False):raise ApiError(503,'VK_BROKER_BUSY')
+    try:
+        state=VK_BROKER.status()
+        if not state['configured']:raise ApiError(409,'VK_ADMIN_LOGIN_REQUIRED')
+        if state.get('needsReauth'):raise ApiError(409,'VK_REAUTH_REQUIRED')
+        if state.get('retryAfter',0)>0:raise ApiError(429,'VK_RATE_LIMITED')
+        record=VK_BROKER._read('admin-vpn.json') or {}
+        entry=None
+        if record.get('password'):
+            try:
+                if NATIVE_HTTPS:
+                    entry=next((e for e in native_https('GET','/admin/passwords').get('passwords',[]) if e['password']==record['password']),None)
+                else:
+                    with STATE_LOCK:
+                        meta=read_state();entry=normalized(find_entry(record['password']),meta);save_state(meta)
+            except ApiError as e:
+                if e.status!=404:raise
+        if entry:
+            if entry.get('is_deactivated'):raise ApiError(410,'ADMIN_VPN_DISABLED')
+            expires=entry.get('expires_at',0)
+            if expires and expires<=time.time():raise ApiError(410,'ADMIN_VPN_EXPIRED')
+            token=entry.get('subscription_token','')
+            if not re.fullmatch(r'[0-9a-f]{64}',token):raise ApiError(503,'ADMIN_VPN_ACCESS_UNAVAILABLE')
+            return {'subscriptionToken':token}
+        # Persist the created hash before the native access write. A retry reuses it.
+        hashes=record.get('hashes') or VK_BROKER.create_calls(1)['hashes']
+        record['hashes']=hashes;VK_BROKER._write('admin-vpn.json',record)
+        form=dict(label='Мой VPN · администратор',vk_hash=','.join(hashes),call_limit='1',workers_per_call='4',max_devices='1',days='365')
+        if NATIVE_HTTPS:entry=native_https('POST','/admin/passwords',form)
+        else:entry=dispatch_legacy('POST','/admin/passwords',form)
+        token=entry.get('subscription_token','')
+        if not re.fullmatch(r'[0-9a-f]{64}',token):raise ApiError(503,'ADMIN_VPN_ACCESS_UNAVAILABLE')
+        record.update(password=entry['password']);VK_BROKER._write('admin-vpn.json',record)
+        return {'subscriptionToken':token}
+    finally:ADMIN_VPN_LOCK.release()
+
 def dispatch(method,path,form=None,host=''):
     form=form or {}
     try:
+        if path=='/admin/vk/calls/cleanup' and method=='POST':return cleanup_unused_calls()
+        if path=='/admin/vk/vpn/prepare' and method=='POST':return prepare_admin_vpn()
         if path=='/admin/vk/status' and method=='GET':return VK_BROKER.status()
         if path=='/admin/vk/session' and method=='POST':return VK_BROKER.save_session(form)
         if path=='/admin/vk/logout' and method=='POST':return VK_BROKER.forget_session()
@@ -181,7 +254,7 @@ def dispatch(method,path,form=None,host=''):
             hashes=[h for h in form.get('hashes','').split(',') if h]
             # Explicitly refuse calls that remain assigned to any access, including paused ones.
             entries=(native_https('GET','/admin/passwords').get('passwords',[]) if NATIVE_HTTPS else all_entries())
-            assigned={h.strip() for e in entries for h in e.get('vk_hash','').split(',')}
+            assigned=assigned_call_hashes(entries)
             if assigned.intersection(hashes):raise ApiError(409,'VK_CALL_STILL_ASSIGNED')
             return VK_BROKER.finish_calls(hashes)
         if path.startswith('/sub/') and path.endswith('/turn'):
@@ -202,11 +275,11 @@ def dispatch(method,path,form=None,host=''):
         if NATIVE_HTTPS:
             allowed=path=='/admin/info' or path=='/admin/passwords' or path in ('/admin/passwords/update','/admin/passwords/activate','/admin/passwords/deactivate','/admin/passwords/delete','/admin/passwords/unbind-device') or re.fullmatch(r'/sub/[0-9a-f]{64}',path)
             if not allowed:raise ApiError(404,'Not found')
-            result=native_https(method,path,form,host)
+            with STATE_LOCK:result=native_https(method,path,form,host)
         else:result=dispatch_legacy(method,path,form,host)
         if method=='GET' and path.startswith('/sub/'):
             result.update(turnBroker='server-vk-v1',vkManagedBy='server')
-        if method=='GET' and path=='/admin/info':result.update(serverVk=True,version='1.2.1')
+        if method=='GET' and path=='/admin/info':result.update(serverVk=True,version='1.2.2')
         return result
     except BrokerError as e:raise ApiError(e.status,e.code)
 

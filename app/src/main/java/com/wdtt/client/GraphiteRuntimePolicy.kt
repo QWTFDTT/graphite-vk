@@ -13,3 +13,7 @@ internal fun isTrustedVkAuthUrl(raw:String):Boolean=runCatching {
 internal fun retainedGraphiteCalls(saved:String,ended:Set<String>,limit:Int):List<String> =
     saved.split(',').asSequence().map{it.trim()}.filter{it.isNotBlank()&&it !in ended}
         .distinct().take(limit.coerceIn(1,10)).toList()
+
+
+internal fun graphiteTabs(admin:Boolean):List<String> =
+    listOf("VPN","Маршруты","Настройки") + if(admin)listOf("Админка") else emptyList()

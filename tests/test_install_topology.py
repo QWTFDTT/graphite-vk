@@ -19,7 +19,9 @@ class InstallerTopology(unittest.TestCase):
         self.assertIn('AnimatedContent(targetState=copied',source)
     def test_admin_home_no_local_vk_panel(self):
         source=(ROOT/'app/src/main/java/com/wdtt/client/GraphiteApp.kt').read_text()
-        self.assertIn('0 -> if(mode=="admin") GraphiteAdminPage()',source)
+        self.assertIn('0 -> TunnelPage(',source)
+        self.assertIn('3 -> GraphiteAdminPage()',source)
+        self.assertIn('val labels=graphiteTabs(admin)',source)
         self.assertNotIn('Text("Аккаунт VK"',source)
     def test_status_icon_has_alpha_mask_not_background(self):
         icon=ET.parse(ROOT/'app/src/main/res/drawable/ic_stat_connected.xml').getroot()
@@ -28,3 +30,13 @@ class InstallerTopology(unittest.TestCase):
         paths=icon.findall('path');self.assertEqual(1,len(paths))
         self.assertEqual('evenOdd',paths[0].attrib[ns+'fillType'])
         self.assertNotIn('M0,0',paths[0].attrib[ns+'pathData'])
+
+    def test_both_roles_use_server_for_start_and_renewal(self):
+        source=(ROOT/'app/src/main/java/com/wdtt/client/tunnel/TunnelManager.kt').read_text()
+        self.assertIn('GraphiteServerTurn.credentials(appContext,hashList)',source)
+        self.assertIn('GraphiteServerTurn.credentials(ctx,listOf(hash),force=true)',source)
+        self.assertNotIn('VkAuthWebViewManager.authenticateAll(appContext, hashList)',source)
+    def test_admin_start_no_local_vk_login(self):
+        source=(ROOT/'app/src/main/java/com/wdtt/client/GraphiteApp.kt').read_text()
+        self.assertIn('GraphiteAdminVpn.prepareStart(ctx)',source)
+        self.assertNotIn('VkAccountSetup.enableAndLogin(ctx)',source)

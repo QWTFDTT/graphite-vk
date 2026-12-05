@@ -661,12 +661,9 @@ object TunnelManager {
                         setConnectionPipelineCurrent(ConnectionStep.VK)
                         endedVkHashes.value = emptyList()
                         val credsByHash = try {
-                            if(GraphiteConfig.get(appContext).role.value=="user") {
-                                GraphiteServerTurn.credentials(appContext,hashList)
-                            } else VkAuthWebViewManager.authenticateAll(appContext, hashList)
+                            GraphiteServerTurn.credentials(appContext,hashList)
                         } finally {
-                            endedVkHashes.value = if(GraphiteConfig.get(appContext).role.value=="user")emptyList()
-                                else hashList.filter { VkCallLiveness.isConfirmedEnded(it) }
+                            endedVkHashes.value = emptyList()
                         }
                         // Недоступные звонки пропущены — Go-клиент получает только
                         // живые ссылки, и потоки считаются по ним.
@@ -2000,14 +1997,8 @@ object TunnelManager {
         try {
             // Посреди сессии окно входа открываем только без сессии VK: с ней
             // сбой — это сам звонок, и остальные ссылки продолжают работать.
-            val result = if(GraphiteConfig.get(ctx).role.value=="user") {
-                Result.success(GraphiteServerTurn.credentials(ctx,listOf(hash),force=true)[hash]
-                    ?:error("Администратору нужно обновить параметры подписки"))
-            } else VkAuthWebViewManager.authenticate(
-                ctx,
-                hash,
-                allowInteractive = !VkAuthWebViewManager.hasVkSessionCookie()
-            )
+            val result = Result.success(GraphiteServerTurn.credentials(ctx,listOf(hash),force=true)[hash]
+                ?:error("Сервер не выдал параметры подключения"))
             val creds = result.getOrElse {
                 writeTurnCredsError()
                 updateLog("vk_auth_refresh_fail", "[VK Auth] Ошибка: ${it.message}", 99, true)

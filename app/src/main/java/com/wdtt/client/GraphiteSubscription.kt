@@ -24,6 +24,8 @@ class GraphiteConfig private constructor(context: Context) {
     private val prefs=context.applicationContext.getSharedPreferences("graphite-mode",Context.MODE_PRIVATE)
     private val secure=SecureStringStore(context.applicationContext)
     val role=MutableStateFlow(prefs.getString("role","")?:"")
+    val activeServerId=MutableStateFlow(prefs.getString("active_server_id","")?:"")
+    fun selectServer(id:String){prefs.edit().putString("active_server_id",id).apply();activeServerId.value=id}
     val calls=MutableStateFlow(prefs.getInt("calls",3).coerceIn(1,10))
     val workers=MutableStateFlow(prefs.getInt("workers",4).coerceIn(1,8))
     val subscription=MutableStateFlow(secure.decrypt(prefs.getString("subscription",null))?:"")
