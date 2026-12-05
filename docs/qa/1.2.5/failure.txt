@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/runner/work/graphite-vk/graphite-vk/tooling/graphite_smoke_125.py", line 100, in main
+    check('source_link_uses_renamed_repository','https://github.com/QWTFDTT/graphite-vk' in dump)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/graphite-vk/graphite-vk/tooling/graphite_smoke_125.py", line 10, in check
+    assert value,name
+           ^^^^^
+AssertionError: source_link_uses_renamed_repository
