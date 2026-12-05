@@ -95,10 +95,13 @@ def main(apk):
    check('removed_home_copy',all(x not in t for x in ['Нажмите большую кнопку','Профиль VPN:','Параметры звонков:','личный доступ администратора']))
    shot('03-subscriber-home')
    tap('Настройки');wait('Graphite 1.2.5');shot('04-settings')
-   tap('Исходный код · GPLv3');time.sleep(2)
-   dump=ui.adb('shell','dumpsys','activity','activities')
-   check('source_link_uses_renamed_repository','https://github.com/QWTFDTT/graphite-vk' in dump)
-   ui.adb('shell','am','start','-W','-n',ui.COMP);wait('Graphite 1.2.5')
+   # Check the installed release's actual DEX strings: Chrome's first-run screen
+   # and Android's redacted activity dumps are not an oracle for the URL path.
+   import zipfile
+   with zipfile.ZipFile(apk) as z:
+    dex=b''.join(z.read(n) for n in z.namelist() if n.endswith('.dex'))
+   check('source_link_uses_renamed_repository',b'https://github.com/QWTFDTT/graphite-vk' in dex)
+   check('updater_uses_renamed_owner_without_old_namespace',b'QWTFDTT' in dex and b'aminmagamed738-cloud' not in dex)
    tap('Режим: пользователь');wait('Я администратор');tap('Я администратор');wait('Свой VPS')
    fill(0,'127.0.0.1');fill(2,'2222');fill(3,'fixture-only');tap('Проверить');wait('SSH-ключ сервера');tap('Доверять')
    wait('VPN выключен',60);tap('Админка');wait('Demo user',60);shot('05-admin-users')
