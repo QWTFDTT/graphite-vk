@@ -3,7 +3,7 @@ import base64,hashlib,http.server,json,pathlib,re,shlex,socket,ssl,subprocess,sy
 import paramiko
 import graphite_update_smoke_111 as ui
 OUT=pathlib.Path('docs/qa/1.2.4');OUT.mkdir(parents=True,exist_ok=True);ui.OUT=OUT
-TOKEN='a'*64;HASH='b'*32;MASTER='c'*64;USER='d'*64
+TOKEN='a'*64;VPN_SUB='e'*64;HASH='b'*32;MASTER='c'*64;USER='d'*64
 state={'deleted':False,'delete_posts':0,'turn_posts':0,'first_delete_fails':True}
 checks=[]
 def check(name,value):
@@ -28,6 +28,7 @@ class API(http.server.BaseHTTPRequestHandler):
   b=json.dumps(obj).encode();self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
  def do_GET(self):
   if self.path.startswith('/sub/'):
+   if self.path=='/sub/'+TOKEN and state['deleted']:return self.answer(410,dict(error='Fixture revoked'))
    return self.answer(200,dict(profiles=[dict(name='Local QA only',peer='127.0.0.1:56000',password=USER,vkHashes=HASH,workersPerHash=1)],callLimit=1,workersPerCall=1))
   if self.headers.get('Authorization')!='Bearer fixture-admin-token':return self.answer(401,dict(error='Fixture unauthorized'))
   if self.path=='/admin/passwords':return self.answer(200,dict(passwords=[] if state['deleted'] else [entry()]))
@@ -42,7 +43,7 @@ class API(http.server.BaseHTTPRequestHandler):
     state['first_delete_fails']=False;return self.answer(503,dict(error='Fixture delete failure'))
    check('delete_posts_correct_user',('password='+USER).encode() in body)
    state['deleted']=True;return self.answer(200,{})
-  if self.path=='/sub/'+TOKEN+'/turn':
+  if self.path=='/sub/'+VPN_SUB+'/turn':
    state['turn_posts']+=1
    return self.answer(200,dict(feature='server-vk-v1',callLimit=1,workersPerCall=1,requestedCalls=1,expiresAt=int(time.time())+240,hashes={HASH:dict(u='qa-only',p='qa-only',urls=['turn:127.0.0.1:3478?transport=udp'])}))
   self.answer(404,{})
@@ -93,13 +94,16 @@ def main(apk):
    wait('VPN выключен',60);tap('Админка');wait('Demo user',60);shot('05-admin-users')
    tap('Удалить');wait('Удалить пользователя?');shot('06-delete-confirmation');tap('Отмена')
    check('cancel_delete_sends_no_request',state['delete_posts']==0 and not state['deleted'])
-   tap('Удалить');wait('Удалить пользователя?');tap('Удалить');wait('Fixture delete failure')
+   tap('Удалить');wait('Удалить пользователя?');tap('Удалить')
+   # Error summary is above the long VK section, not in the scrolled user card.
+   for _ in range(3):ui.adb('shell','input','swipe','540','650','540','1550','250');time.sleep(.3)
+   wait('Fixture delete failure');shot('06b-delete-error')
    check('failed_delete_preserves_user',not state['deleted'] and state['delete_posts']==1)
    tap('Удалить');wait('Удалить пользователя?');tap('Удалить');wait('Пока нет пользователей.')
    check('delete_confirm_revokes_and_refreshes',state['deleted'] and state['delete_posts']==2);shot('07-admin-after-delete')
    tap('Настройки');tap('Режим: администратор');wait('Я пользователь');tap('Я пользователь');wait('Ваша подписка')
    import urllib.parse
-   link='https'+':'+chr(47)*2+'127.0.0.1:56002/sub/'+TOKEN+'#pin='+urllib.parse.quote(pin,safe='')
+   link='https'+':'+chr(47)*2+'127.0.0.1:56002/sub/'+VPN_SUB+'#pin='+urllib.parse.quote(pin,safe='')
    fill(0,link);tap('Подключить');wait('VPN выключен');check('import_does_not_fetch_turn',state['turn_posts']==0)
    # First ever VPN consent: exactly one user tap must resume into foreground service.
    tap('Включить VPN')
@@ -126,6 +130,7 @@ def main(apk):
    (OUT/'result.json').write_text(json.dumps(dict(result='pass',checks=checks,fixture='loopback-only synthetic SSH/HTTPS; no real VK, VPS, TURN relay or internet throughput',version='1.2.4',physical_device_test=False),indent=2)+'\n')
    (OUT/'README.md').write_text('# Android 36 / Graphite 1.2.4\n\nReal signed release APK; screenshots from emulator, not mockup designs. Admin SSH/HTTPS and subscription use loopback-only synthetic fixtures. Verified role onboarding/cancel, both transport cards for subscribers, confirmed deletion/cancel/error recovery, first-ever Android VPN consent resuming preparation and foreground-service start, and no fatal exception. No real VK calls, working VPN traffic, phone speed or Wi-Fi/mobile handover is claimed.\n')
   except BaseException:
+   (OUT/'fixture-state.json').write_text(json.dumps(state,indent=2)+'\n')
    (OUT/'failure.txt').write_text(traceback.format_exc());
    try:(OUT/'failure-ui.txt').write_text(texts());shot('failure')
    except BaseException:pass
