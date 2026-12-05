@@ -1,0 +1,89 @@
+name: Remove superseded public releases
+on:
+  push:
+    branches: [main]
+    paths: [tooling/cleanup-old-releases-request.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: owner-release-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Snapshot public metadata and verify retained release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          repo=os.environ['REPOSITORY']
+          assert repo=='QWTFDTT/graphite-vk'
+          def api(path):
+              return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/{path}']))
+          retained=api('releases/latest')
+          assert retained['id']==470717101 and retained['tag_name']=='v1.2.5'
+          assert not retained['draft'] and not retained['prerelease']
+          expected={
+              'Graphite-1.2.5-arm64-v8a.apk':(29366664,'08871b7925f216824b3b090c70ffdd3a9730ba8e92ef82e7185e4bac21af479a'),
+              'Graphite-1.2.5-armeabi-v7a.apk':(29927240,'d32356f3dd349f261cbb55669071606c127bbfd5ba3917a3c292ac74a3d349c3'),
+              'Graphite-1.2.5-x86_64.apk':(30079123,'fe19a00d100737961dd7c3c233ff20bc7ca29d18d7b67421f6788f77157df6a4'),
+              'Graphite-1.2.5-universal.apk':(45863787,'d8b92fd74a8ff332fdea190ab8e05f47c753c3f8edbe13e79aa9e1999c2b7d8c')}
+          assets={a['name']:a for a in retained['assets']}
+          for name,(size,digest) in expected.items():
+              assert assets[name]['size']==size and assets[name]['digest']=='sha256:'+digest
+          allowed={470693664:'v1.2.4',470650846:'v1.2.3',470330805:'v1.2.2',470317973:'v1.2.1',469507927:'v1.2.0',469471754:'v1.1.2',469366753:'v1.1.1',469326409:'v1.1.0',469154382:'v1.0.0'}
+          releases=api('releases?per_page=100')
+          assert len(releases)<100
+          for r in releases:
+              assert r['id']==retained['id'] or allowed.get(r['id'])==r['tag_name'], 'Unknown release; refuse cleanup'
+          tags=api('git/matching-refs/tags/')
+          snapshot={'retained':retained,'releases':releases,'tags':tags,'delete':[{ 'id':r['id'],'tag':r['tag_name']} for r in releases if r['id'] in allowed]}
+          Path('release-cleanup-snapshot.json').write_text(json.dumps(snapshot,indent=2))
+          print('Verified original 1.2.5 assets; prepared deletion of',len(snapshot['delete']),'superseded public releases. All source tags are preserved.')
+          PY
+      - name: Preserve public release metadata before deletion
+        uses: actions/upload-artifact@v4
+        with:
+          name: superseded-release-metadata
+          path: release-cleanup-snapshot.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Delete only explicitly inventoried old release records and their assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          repo=os.environ['REPOSITORY']
+          assert repo=='QWTFDTT/graphite-vk'
+          snapshot=json.loads(Path('release-cleanup-snapshot.json').read_text())
+          def api(path):
+              return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/{path}']))
+          for r in snapshot['delete']:
+              assert r['id']!=470717101 and r['tag']!='v1.2.5'
+              current=api('releases/'+str(r['id']))
+              assert current['id']==r['id'] and current['tag_name']==r['tag']
+              subprocess.run(['gh','api','--method','DELETE',f"repos/{repo}/releases/{r['id']}"],check=True)
+              print('Deleted public release and attached assets:',r['tag'])
+          remaining=api('releases?per_page=100')
+          assert len(remaining)==1 and remaining[0]['id']==470717101
+          latest=api('releases/latest')
+          assert latest['id']==470717101 and latest['tag_name']=='v1.2.5'
+          assert latest['assets']==snapshot['retained']['assets'], 'Retained assets changed'
+          tags=api('git/matching-refs/tags/')
+          def refs(items):
+              return {x['ref']:x['object']['sha'] for x in items}
+          assert refs(tags)==refs(snapshot['tags']), 'Source tags changed'
+          print('Verified: only 1.2.5 remains; latest and all APK metadata unchanged; every source tag preserved.')
+          PY
