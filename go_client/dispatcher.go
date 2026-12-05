@@ -180,18 +180,24 @@ func (d *Dispatcher) Register(w *WorkerSlot) {
 	log.Printf("[ДИСП] Воркер #%d зарегистрирован (всего: %d)", w.ID, count)
 }
 
+// Unregister is idempotent: writer retirement and session cleanup can both call it.
 func (d *Dispatcher) Unregister(slot *WorkerSlot) {
 	d.mu.Lock()
+	found := false
 	for i, w := range d.workers {
 		if w == slot {
 			d.workers = append(d.workers[:i], d.workers[i+1:]...)
+			found = true
 			break
 		}
 	}
+	if !found {
+		d.mu.Unlock()
+		return
+	}
 	remaining := len(d.workers)
-	// Подстраховка: если текущий rrIndex вылез за границу после удаления
 	if d.rrIndex >= remaining && remaining > 0 {
-		d.rrIndex = d.rrIndex % remaining
+		d.rrIndex %= remaining
 	}
 	d.rrCount = 0
 	d.mu.Unlock()

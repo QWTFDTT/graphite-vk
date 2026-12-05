@@ -1,7 +1,7 @@
 name: Validate opt-in multipath and allocation reporting
 on:
   push:
-    branches: [fix/multipath-validation]
+    branches: [fix/multipath-validation, fix/priority-1.2.3]
   pull_request:
 permissions:
   contents: read
@@ -20,4 +20,4 @@ jobs:
       - run: go test -race -count=1 -timeout 90s ./server ./experiments/multipath/client
       - name: Generated client scheduler, churn and account-plan invariants
         working-directory: go_client
-        run: go test -race -count=1 -timeout 120s -run '^Test(Graphite|AccountWorkerPlan|FlowPin|Chunk)' .
+        run: go test -race -count=1 -timeout 120s -run '^Test(Graphite|AccountWorkerPlan|FlowPin|Chunk|Liveness)' .

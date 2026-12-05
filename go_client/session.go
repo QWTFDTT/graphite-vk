@@ -497,7 +497,7 @@ func RunSession(
 		PrioCh: make(chan []byte, prioBuf),
 	}
 	d.Register(slot)
-	defer d.Unregister(slot)
+	defer d.retireWorker(slot)
 
 	// Proxy activeConn ↔ Dispatcher
 	var proxyWg sync.WaitGroup
@@ -566,9 +566,7 @@ func RunSession(
 				for i := 17; i < size; i++ {
 					pkt[i] = keepaliveByte
 				}
-				select {
-				case slot.PrioCh <- pkt:
-				default:
+				if !d.enqueueWorkerPriority(slot, pkt) {
 					putPktBuf(pkt)
 				}
 			}
@@ -581,38 +579,10 @@ func RunSession(
 	go func() {
 		defer proxyWg.Done()
 		defer sessCancel()
-		defer func() {
-			for {
-				select {
-				case p := <-slot.PrioCh:
-					putPktBuf(p)
-				default:
-					goto drainSend
-				}
-			}
-		drainSend:
-			for {
-				select {
-				case p := <-slot.SendCh:
-					putPktBuf(p)
-				default:
-					return
-				}
-			}
-		}()
+		defer d.retireWorker(slot)
+		queue := workerPacketQueue{qos: os.Getenv("GRAPHITE_QUEUE_QOS") == "1"}
 		for {
-			var pkt []byte
-			var ok bool
-			select {
-			case pkt, ok = <-slot.PrioCh:
-			default:
-				select {
-				case <-sessCtx.Done():
-					return
-				case pkt, ok = <-slot.PrioCh:
-				case pkt, ok = <-slot.SendCh:
-				}
-			}
+			pkt, ok := queue.next(sessCtx, slot)
 			if !ok {
 				return
 			}
