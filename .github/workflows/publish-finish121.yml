@@ -1,3 +1,4 @@
+/root/graphite-work/graphite-app/.github/workflows/publish-finish121.yml (lines 1-133 of 133, 8267 bytes)
 name: Publish verified Graphite 1.2.1 candidate
 on:
   push:
@@ -47,7 +48,7 @@ jobs:
           assert len(manifest['artifacts'])==4
           for item in manifest['artifacts']:
               name=item['name'];print('Verifying',name,flush=True)
-              assert re.fullmatch(r'Graphite-1\.2\.0-(arm64-v8a|armeabi-v7a|x86_64|universal)\.apk',name)
+              assert re.fullmatch(r'Graphite-1\.2\.1-(arm64-v8a|armeabi-v7a|x86_64|universal)\.apk',name)
               assert 0<item['bytes']<100*1024*1024
               target=output/name
               with urllib.request.urlopen(os.environ['ARTIFACT_BASE']+'/'+name,timeout=121) as src,target.open('wb') as dst:
