@@ -1,0 +1,82 @@
+name: Package Android-verified Graphite 1.2.3 APKs
+on:
+  push:
+    branches: [fix/priority-1.2.3]
+    paths: [.github/workflows/package-verified123.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/fix/priority-1.2.3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Require completed signature and Android smoke gates on original source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/47549295526" > /tmp/run.json
+          gh api "repos/$GH_REPO/actions/runs/47549295526/jobs" > /tmp/jobs.json
+          python3 - <<'PY'
+          import json,pathlib
+          run=json.loads(pathlib.Path('/tmp/run.json').read_text())
+          assert run['head_sha']=='7edaef21127a1cdb685adf9af46c684241a02214'
+          jobs=json.loads(pathlib.Path('/tmp/jobs.json').read_text())['jobs']
+          required={'Verify checksums, package, version, alignment and original certificate','Android 36 subscriber and administrator role smoke'}
+          passed={s['name'] for job in jobs for s in job['steps'] if s['conclusion']=='success'}
+          assert required<=passed,'Original signature/Android verification did not pass'
+          PY
+      - name: Download only pinned and checksum-matching signed APKs
+        shell: bash
+        env:
+          ARTIFACT_BASE: https://31.76.39.127:49190
+        run: |
+          set -euo pipefail
+          mkdir -p verified-apks
+          curl --fail --silent --show-error --max-time 30 --cacert tooling/release123-ca.pem "$ARTIFACT_BASE/release123.json" -o /tmp/release123.json
+          cmp tooling/release123.json /tmp/release123.json
+          python3 - <<'PY'
+          import os,json,pathlib,hashlib,ssl,urllib.request,subprocess,re
+          manifest=json.loads(pathlib.Path('tooling/release123.json').read_text())
+          cert='4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c'
+          assert manifest['certificate_sha256']==cert
+          assert manifest['version']=='1.2.3' and manifest['versionCode']==8
+          assert len(manifest['artifacts'])==4
+          out=pathlib.Path('verified-apks')
+          tools=sorted(pathlib.Path(os.environ['ANDROID_HOME']).glob('build-tools/*/apksigner'))[-1].parent
+          for item in manifest['artifacts']:
+              name=item['name'];assert re.fullmatch(r'Graphite-1\.2\.3-(arm64-v8a|armeabi-v7a|x86_64|universal)\.apk',name)
+              assert 0<item['bytes']<100*1024*1024
+              target=out/name
+              with urllib.request.urlopen(os.environ['ARTIFACT_BASE']+'/'+name,timeout=120,context=ssl.create_default_context(cafile='tooling/release123-ca.pem')) as src,target.open('wb') as dst:
+                  count=0
+                  while chunk:=src.read(1048576):
+                      count+=len(chunk);assert count<=item['bytes'];dst.write(chunk)
+              assert count==item['bytes']
+              assert hashlib.sha256(target.read_bytes()).hexdigest()==item['sha256']
+              report=subprocess.check_output([str(tools/'apksigner'),'verify','--verbose','--print-certs',str(target)],text=True)
+              digests=re.findall(r'certificate SHA-256 digest:\s*([a-fA-F0-9]{64})',report)
+              assert digests and {d.lower() for d in digests}=={cert}
+              assert re.search(r'^Number of signers:\s*1\s*$',report,re.M)
+              info=subprocess.check_output([str(tools/'aapt'),'dump','badging',str(target)],text=True)
+              assert "package: name='net.graphite.vk' versionCode='8' versionName='1.2.3'" in info
+              subprocess.check_call([str(tools/'zipalign'),'-c','-P','16','4',str(target)])
+          (out/'SHA256SUMS.txt').write_text(''.join(x['sha256']+'  '+x['name']+'\n' for x in manifest['artifacts']))
+          (out/'README.txt').write_text('Graphite 1.2.3 / versionCode 8. TEST CANDIDATE, not a stable release. Original signature and clean Android 36 role/profile smoke verified in run 47549295526. No new physical-device throughput or network-handover test claimed. Source commit: 7edaef21127a1cdb685adf9af46c684241a02214. Production VPN was not replaced.\n')
+          PY
+      - name: Make signed candidates downloadable without creating a Release
+        uses: actions/upload-artifact@v4
+        with:
+          name: Graphite-1.2.3-verified-apks
+          path: verified-apks/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
