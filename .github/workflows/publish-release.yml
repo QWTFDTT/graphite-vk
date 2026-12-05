@@ -1,9 +1,7 @@
 name: Publish verified signed APKs
 on:
-  push:
-    branches: [main]
-    paths: [release-manifest.json]
   workflow_dispatch:
+
 permissions:
   contents: write
 concurrency:
@@ -11,6 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   publish:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -1,0 +1,32 @@
+name: Stop superseded legacy publishing runs
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/retire-legacy-publication.yml]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  stop-legacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Cancel only obsolete publication workflows
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs?per_page=100" > /tmp/runs.json
+          python3 - <<'PY' > /tmp/cancel-ids
+          import json
+          legacy={'.github/workflows/'+n for n in ['publish-candidate.yml','publish-release.yml','publish-update111.yml','update-diagnostic.yml']}
+          for r in json.load(open('/tmp/runs.json'))['workflow_runs']:
+              if r.get('path') in legacy and r['status'] in ['queued','in_progress','waiting','pending','requested']:
+                  print(r['id'])
+          PY
+          while read -r ID; do
+            [ -n "$ID" ] || continue
+            gh api --method POST "repos/$GH_REPO/actions/runs/$ID/cancel"
+            echo "Stopped superseded legacy run $ID"
+          done < /tmp/cancel-ids
