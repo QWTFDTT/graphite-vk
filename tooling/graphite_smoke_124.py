@@ -105,6 +105,8 @@ def main(apk):
    for _ in range(3):ui.adb('shell','input','swipe','540','650','540','1550','250');time.sleep(.3)
    wait('Fixture delete failure');shot('06b-delete-error')
    check('failed_delete_preserves_user',not state['deleted'] and state['delete_posts']==1)
+   # The user card is below the long VK panel after inspecting the top error.
+   for _ in range(5):ui.adb('shell','input','swipe','540','1450','540','600','250');time.sleep(.3)
    tap('Удалить');wait('Удалить пользователя?');tap('Удалить');wait('Пока нет пользователей.')
    check('delete_confirm_revokes_and_refreshes',state['deleted'] and state['delete_posts']==2);shot('07-admin-after-delete')
    tap('Настройки');tap('Режим: администратор');wait('Я пользователь');tap('Я пользователь');wait('Ваша подписка')
