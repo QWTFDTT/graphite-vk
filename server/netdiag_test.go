@@ -7,6 +7,7 @@ import (
 	"net"
 	neturl "net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -121,15 +122,26 @@ func setupDiagServer(t *testing.T) *diagTestServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	// Listener closure alone does not join accepted packet handlers. They read
+	// global db/serverDiag; the next fixture must not replace those globals
+	// until every handler from this fixture has finished.
+	var workers sync.WaitGroup
+	workers.Add(1) // Keep the count positive while Accept may add a handler.
+	t.Cleanup(func() {
+		ln.Close()
+		workers.Wait()
+	})
 	s := &diagTestServer{addr: ln.Addr().(*net.UDPAddr), results: make(chan error, 64)}
 	go func() {
+		defer workers.Done()
 		for {
 			pc, _, err := ln.Accept()
 			if err != nil {
 				return
 			}
+			workers.Add(1)
 			go func(pc net.PacketConn) {
+				defer workers.Done()
 				defer pc.Close()
 				buf := make([]byte, 1600)
 				_ = pc.SetReadDeadline(time.Now().Add(3 * time.Second))
