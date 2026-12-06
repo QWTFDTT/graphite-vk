@@ -2,7 +2,7 @@ name: Publish existing VPS APKs 1.2.10
 on:
   push:
     branches: [publish/vps-1.2.10]
-    paths: ['.github/workflows/publish1210-once.yml']
+    paths: ['.github/workflows/publish1210-once.yml', 'tooling/publish1210-once.py']
 permissions:
   contents: read
 concurrency:

@@ -1,4 +1,4 @@
-import pathlib,json,hashlib,ssl,urllib.request,subprocess,os,re,zipfile
+import pathlib,json,hashlib,ssl,urllib.request,subprocess,os,re,zipfile,time
 ROOT=pathlib.Path.cwd();REPO='QWTFDTT/graphite-vk';TAG='v1.2.10';SOURCE='392fe1584b875b1dca812a00bbfba9ebc73df006'
 m=json.loads((ROOT/'tooling/release1210.json').read_text());assert m['runtime_source_commit']==SOURCE
 assert m['versionCode']==14 and all(m['versionCode']>v for v in m['upgrade_from'].values())
@@ -23,11 +23,10 @@ for x in m['artifacts']:
   for n,h in m['server']['sha256'].items():assert hashlib.sha256(z.read('assets/'+n)).hexdigest()==h
   assert z.read('assets/update_server.py')==(ROOT/'app/src/main/assets/update_server.py').read_bytes()
 def gh(*args):return subprocess.check_output(['gh',*args],text=True)
-def api(path):return json.loads(gh('api','repos/'+REPO+'/'+path))
+def api(path):return json.loads(gh('api','repos/'+REPO+'/'+path+('&' if '?' in path else '?')+'verify='+str(time.time_ns())))
 records=api('releases?per_page=100');existing=[x for x in records if x['tag_name']==TAG]
 if not existing:
- gh('release','create',TAG,'--repo',REPO,'--target',SOURCE,'--title','Graphite 1.2.10 — исправление обновления приложения','--notes-file','RELEASE-NOTES-1.2.10.md','--draft')
- release=next(x for x in api('releases?per_page=100') if x['tag_name']==TAG)
+ release=json.loads(gh('api','--method','POST',f'repos/{REPO}/releases','-f','tag_name='+TAG,'-f','target_commitish='+SOURCE,'-f','name=Graphite 1.2.10 — исправление обновления приложения','-f','body='+(ROOT/'RELEASE-NOTES-1.2.10.md').read_text(),'-F','draft=true','-F','prerelease=false'))
 else:release=existing[0]
 rid=release['id']
 if release['draft']:
