@@ -411,8 +411,7 @@ func RunSession(
 		}
 	}()
 
-	stats.ActiveConnections.Add(1)
-	defer stats.ActiveConnections.Add(-1)
+	pendingConfig := ""
 
 	// Запрос конфига
 	if getConfig && configCh != nil && tp.RawMode {
@@ -425,19 +424,14 @@ func RunSession(
 			return false, fmt.Errorf("raw config request failed: %w", confErr)
 		} else if ip != "" {
 			conf := fmt.Sprintf("RAWCONF:%s|%s|%d", ip, dnsCSV, mtu)
-			select {
-			case configCh <- conf:
-				configDelivered = true
-				log.Printf("[ВОРКЕР #%d] RAW-конфиг получен (ip=%s)", sessionID, ip)
-			default:
-				configDelivered = true
-				log.Printf("[ВОРКЕР #%d] RAW-конфиг уже был доставлен другим воркером", sessionID)
-			}
+			pendingConfig = conf
 		} else {
 			return false, fmt.Errorf("raw config not ready: server returned NOCONF")
 		}
-	} else if getConfig && configCh != nil {
-		conf, confErr := RequestConfig(activeConn, localPort, deviceID, password)
+	} else if !tp.RawMode {
+		// Every WG path authenticates its generation and stable slot, not only
+		// the first/config path. AUTH alone cannot replace production leases.
+		conf, confErr := RequestConfig(activeConn, localPort, deviceID, password, transportGeneration, workerGenerationRef(sessionID))
 		if confErr != nil {
 			errStr := confErr.Error()
 			if strings.Contains(errStr, "FATAL_AUTH") {
@@ -448,22 +442,41 @@ func RunSession(
 			// the full session lifetime after NOCONF / a bad reply.
 			return false, fmt.Errorf("config request failed: %w", confErr)
 		} else if conf != "" {
-			select {
-			case configCh <- conf:
-				configDelivered = true
-				log.Printf("[ВОРКЕР #%d] Конфиг получен", sessionID)
-			default:
-				configDelivered = true
-				log.Printf("[ВОРКЕР #%d] Конфиг уже был доставлен другим воркером", sessionID)
+			if getConfig && configCh != nil {
+				pendingConfig = conf
 			}
 		} else {
 			return false, fmt.Errorf("config not ready: server returned NOCONF")
 		}
 	} else {
 		if authErr := SendAuth(activeConn, deviceID, password); authErr != nil {
-			log.Printf("[ВОРКЕР #%d] Ошибка авторизации: %v", sessionID, authErr)
+			return false, fmt.Errorf("worker auth: %w", authErr)
 		}
 	}
+
+	var admissionErr error
+	if tp.RawMode {
+		admissionErr = RequestRawReady(activeConn)
+	} else {
+		admissionErr = RequestReady(activeConn)
+	}
+	if admissionErr != nil {
+		return false, admissionErr
+	}
+	if sessCtx.Err() != nil {
+		return false, sessCtx.Err()
+	}
+	if pendingConfig != "" {
+		select {
+		case configCh <- pendingConfig:
+			configDelivered = true
+		case <-sessCtx.Done():
+			return false, sessCtx.Err()
+		}
+		log.Printf("[ВОРКЕР #%d] Конфиг и допуск сервера подтверждены", sessionID)
+	}
+	stats.ActiveConnections.Add(1)
+	defer stats.ActiveConnections.Add(-1)
 
 	log.Printf("[ВОРКЕР #%d] [READY] Туннель готов к работе ✓", sessionID)
 

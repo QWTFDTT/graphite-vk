@@ -344,8 +344,10 @@ func WorkerGroup(
 				retryDelay := workerRetryDelay(attempt)
 				if quotaRetry {
 					retryDelay = quotaRetryDelay(quotaStreak)
-				} else if fastRetry {
-					retryDelay = time.Duration(1+rand.Intn(3)) * time.Second
+				} else if fastRetry && attempt == 1 {
+					// Only the first abrupt close is fast. Repeated EOF/reset must
+					// keep exponential backoff instead of hammering every 1–3 s.
+					retryDelay = time.Second + time.Duration(rand.Intn(500))*time.Millisecond
 				}
 				select {
 				case <-time.After(retryDelay):
