@@ -149,6 +149,9 @@ class SettingsStore(context: Context) {
         private val SPLIT_TUNNEL_WHITELIST_MIGRATED = booleanPreferencesKey("split_tunnel_whitelist_migrated")
         /** Обход VPN: IP/CIDR/wildcard/домены, по одному на строку. */
         private val BYPASS_ROUTES = stringPreferencesKey("bypass_routes")
+        private val AUTOMATIC_APP_ROUTING_1213 = booleanPreferencesKey("automatic_app_routing_1213")
+        private val LEGACY_APP_ROUTES_1213 = stringPreferencesKey("legacy_app_routes_1213")
+        private val LEGACY_WHITE_1213 = booleanPreferencesKey("legacy_white_1213")
         private val RU_APPS_DIRECT = booleanPreferencesKey("ru_apps_direct")
         private val RU_APPS_PRESET_MIGRATED = booleanPreferencesKey("ru_apps_preset_migrated")
         private val RU_APPS_FORCE_VPN = stringPreferencesKey("ru_apps_force_vpn")
@@ -466,8 +469,6 @@ class SettingsStore(context: Context) {
 
     // ═══ VPN Exclusions Mode ═══
     val isWhitelist: Flow<Boolean> = dataStore.data.map { it[IS_WHITELIST] ?: false }
-    val ruAppsDirect: Flow<Boolean> = dataStore.data.map { it[RU_APPS_DIRECT] ?: true }
-    val ruAppsForceVpn: Flow<String> = dataStore.data.map { it[RU_APPS_FORCE_VPN] ?: "" }
     val bypassRoutes: Flow<String> = dataStore.data.map { it[BYPASS_ROUTES] ?: "" }
 
     // ═══ Theme Mode ═══
@@ -862,20 +863,24 @@ class SettingsStore(context: Context) {
         }
     }
 
-    suspend fun saveRuAppsDirect(enabled: Boolean) {
-        dataStore.edit { it[RU_APPS_DIRECT] = enabled }
-    }
-
-    /** Atomic read/modify/write: preset, manual exceptions and mode cannot race. */
-    suspend fun toggleRoutingApp(pkg: String) {
+    /** One-time migration, also called by BOTH VPN backends before establishing an interface. */
+    suspend fun migrateAutomaticAppRouting() {
+        migrateRuAppPreset()
+        migrateLegacyWhitelistMode()
         dataStore.edit { prefs ->
-            val next = GraphiteAppRoutingPolicy.toggle(
-                GraphiteAppRoutingPolicy.parse(prefs[EXCLUDED_APPS] ?: ""), prefs[IS_WHITELIST] ?: false,
-                prefs[RU_APPS_DIRECT] ?: true, GraphiteAppRoutingPolicy.parse(prefs[RU_APPS_FORCE_VPN] ?: ""), pkg
-            )
-            prefs[EXCLUDED_APPS] = next.selected.sorted().joinToString(",")
-            prefs[RU_APPS_FORCE_VPN] = next.forcedVpn.sorted().joinToString(",")
-            prefs[SPLIT_TUNNEL_WHITELIST_MIGRATED] = true
+            if (prefs[AUTOMATIC_APP_ROUTING_1213] == true) return@edit
+            val oldSelected = prefs[EXCLUDED_APPS] ?: ""
+            val oldWhitelist = prefs[IS_WHITELIST] ?: false
+            // Retain a local backup; do not invert a legacy VPN-only list into direct exceptions.
+            prefs[LEGACY_APP_ROUTES_1213] = oldSelected
+            prefs[LEGACY_WHITE_1213] = oldWhitelist
+            prefs[EXCLUDED_APPS] = GraphiteAppRoutingPolicy.legacyDirectExceptions(
+                GraphiteAppRoutingPolicy.parse(oldSelected), oldWhitelist
+            ).sorted().joinToString(",")
+            prefs[IS_WHITELIST] = false
+            prefs[RU_APPS_DIRECT] = true
+            prefs.remove(RU_APPS_FORCE_VPN)
+            prefs[AUTOMATIC_APP_ROUTING_1213] = true
         }
     }
 
@@ -893,15 +898,13 @@ class SettingsStore(context: Context) {
     }
 
     suspend fun appRoutingPlan(transport: Set<String>, forceFullTunnel: Boolean = false): GraphiteAppRoutePlan {
-        migrateRuAppPreset()
-        migrateLegacyWhitelistMode()
+        migrateAutomaticAppRouting()
         val prefs = dataStore.data.first()
         val installed = appContext.packageManager.getInstalledApplications(0).map { it.packageName }.toSet()
-        return if (forceFullTunnel) {
-            GraphiteAppRoutingPolicy.plan(emptySet(), false, false, emptySet(), transport, installed)
-        } else GraphiteAppRoutingPolicy.plan(
+        if (forceFullTunnel) return GraphiteAppRoutePlan(false, transport.intersect(installed))
+        // Always add built-in packages, even if an older settings import restores obsolete flags.
+        return GraphiteAppRoutingPolicy.automaticPlan(
             GraphiteAppRoutingPolicy.parse(prefs[EXCLUDED_APPS] ?: ""), prefs[IS_WHITELIST] ?: false,
-            prefs[RU_APPS_DIRECT] ?: true, GraphiteAppRoutingPolicy.parse(prefs[RU_APPS_FORCE_VPN] ?: ""),
             transport, installed
         )
     }
