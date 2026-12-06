@@ -22,7 +22,14 @@ jobs:
       - name: Verify exact VPS files, publish 1.2.9, then remove older releases
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tooling/publish129-once.py
+        run: |
+          python3 - <<'PY'
+          import runpy,traceback
+          try:runpy.run_path('tooling/publish129-once.py',run_name='__main__')
+          except BaseException:
+              print('::error::'+traceback.format_exc().replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+              raise
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
