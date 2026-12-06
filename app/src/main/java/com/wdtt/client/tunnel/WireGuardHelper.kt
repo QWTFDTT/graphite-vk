@@ -22,7 +22,7 @@ class WireGuardHelper(context: Context) {
     private val backend = (appContext as WdttApplication).getBackend(context)
 
     private companion object {
-        const val EMPTY_WHITELIST_MESSAGE = "В режиме БС выберите хотя бы одно приложение"
+        const val EMPTY_WHITELIST_MESSAGE = "В режиме «Только выбранные» выберите хотя бы одно установленное приложение"
         val wgMutex = Mutex()
         var sharedTunnel: WgTunnel? = null
         var disabledByEmptyWhitelist = false
@@ -72,38 +72,11 @@ class WireGuardHelper(context: Context) {
 
             // WDTT and VK calls must stay outside the VPN transport path.
             val settingsStore = SettingsStore(appContext)
-            settingsStore.migrateLegacyWhitelistMode()
-            if (FORCE_FULL_TUNNEL) {
-                Log.w("WG", "FORCE_FULL_TUNNEL: игнорирую фильтр приложений — весь трафик через туннель")
-                val transportOnly = setOf(appContext.packageName, "com.vkontakte.android", "com.vk.calls")
-                    .filter { it.isInstalledPackage() }
-                    .toSet()
-                if (transportOnly.isNotEmpty()) {
-                    builder.excludeApplications(transportOnly)
-                }
-            } else {
-                val savedExcluded = settingsStore.excludedApps.first()
-                val isWhitelist = settingsStore.isWhitelist.first()
-                val userSelected = savedExcluded.split(",").filter { it.isNotEmpty() }.toSet()
-                val transportPackages = setOf(appContext.packageName, "com.vkontakte.android", "com.vk.calls")
-
-                if (isWhitelist) {
-                    val installedIncluded = userSelected
-                        .filter { it !in transportPackages && it.isInstalledPackage() }
-                        .toSet()
-                    if (installedIncluded.isEmpty()) {
-                        throw IllegalStateException(EMPTY_WHITELIST_MESSAGE)
-                    }
-                    builder.includeApplications(installedIncluded)
-                } else {
-                    val excluded = transportPackages.toMutableSet()
-                    excluded.addAll(userSelected)
-                    val installedExcluded = excluded.filter { it.isInstalledPackage() }.toSet()
-                    if (installedExcluded.isNotEmpty()) {
-                        builder.excludeApplications(installedExcluded)
-                    }
-                }
-            }
+            val transportPackages = setOf(appContext.packageName, "com.vkontakte.android", "com.vk.calls")
+            val appPlan = settingsStore.appRoutingPlan(transportPackages, FORCE_FULL_TUNNEL)
+            if (appPlan.onlySelected) builder.includeApplications(appPlan.packages)
+            else if (appPlan.packages.isNotEmpty()) builder.excludeApplications(appPlan.packages)
+            Log.i("WG", "App routing: onlySelected=${appPlan.onlySelected} appliedPackages=${appPlan.packages.size}")
 
             val newInterface = builder.build()
 

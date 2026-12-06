@@ -180,57 +180,15 @@ class RawTunVpnService : VpnService() {
     }
 
     private fun applyAppFilters(builder: Builder) {
-        if (FORCE_FULL_TUNNEL) {
-            diag("FORCE_FULL_TUNNEL: игнорирую фильтр приложений — весь трафик через туннель")
-            val transport = setOf(packageName, "com.vkontakte.android", "com.vk.calls")
-            for (pkg in transport) {
-                if (isInstalled(pkg)) {
-                    val r = runCatching { builder.addDisallowedApplication(pkg) }
-                    if (r.isFailure) diag("addDisallowedApplication($pkg) FAILED: ${r.exceptionOrNull()}", isError = true)
-                }
-            }
-            return
+        val transport = setOf(packageName, "com.vkontakte.android", "com.vk.calls")
+        val plan = runBlocking(Dispatchers.IO) {
+            SettingsStore(applicationContext).appRoutingPlan(transport, FORCE_FULL_TUNNEL)
         }
-        val store = SettingsStore(applicationContext)
-        val (packages, isWhitelist) = runBlocking(Dispatchers.IO) {
-            store.migrateLegacyWhitelistMode()
-            val saved = store.excludedApps.first()
-            val white = store.isWhitelist.first()
-            saved to white
-        }
-        val userSelected = packages.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        val transport = setOf(
-            packageName,
-            "com.vkontakte.android",
-            "com.vk.calls",
-        )
-        diag("App filters: isWhitelist=$isWhitelist userSelected=$userSelected transport=$transport")
-
-        if (isWhitelist) {
-            val installed = userSelected.filter { it !in transport && isInstalled(it) }
-            diag("Whitelist mode: installed selected apps = $installed")
-            if (installed.isEmpty()) {
-                Log.w(TAG, "whitelist empty — excluding only transport packages")
-                diag("Whitelist empty — excluding only transport packages (fail-open: full traffic will tunnel)", isError = true)
-                for (pkg in transport) {
-                    if (isInstalled(pkg)) {
-                        val r = runCatching { builder.addDisallowedApplication(pkg) }
-                        if (r.isFailure) diag("addDisallowedApplication($pkg) FAILED: ${r.exceptionOrNull()}", isError = true)
-                    }
-                }
-            } else {
-                for (pkg in installed) {
-                    val r = runCatching { builder.addAllowedApplication(pkg) }
-                    if (r.isFailure) diag("addAllowedApplication($pkg) FAILED: ${r.exceptionOrNull()}", isError = true)
-                }
-            }
-        } else {
-            for (pkg in transport + userSelected) {
-                if (isInstalled(pkg)) {
-                    val r = runCatching { builder.addDisallowedApplication(pkg) }
-                    if (r.isFailure) diag("addDisallowedApplication($pkg) FAILED: ${r.exceptionOrNull()}", isError = true)
-                }
-            }
+        diag("App routing: onlySelected=${plan.onlySelected} appliedPackages=${plan.packages.size}")
+        // Do not swallow Builder failures: a silently ignored application filter is not safe.
+        for (pkg in plan.packages) {
+            if (plan.onlySelected) builder.addAllowedApplication(pkg)
+            else builder.addDisallowedApplication(pkg)
         }
     }
 

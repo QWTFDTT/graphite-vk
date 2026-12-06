@@ -78,19 +78,7 @@ object BypassRoutes {
     fun limitRules(rules: List<String>): List<String> = rules.take(MAX_RULES)
 
     /** https://whoer.net/ru → whoer.net */
-    fun normalizeRuleInput(raw: String): String {
-        var s = raw.trim()
-        if (s.isEmpty()) return s
-        if (s.startsWith("http://", ignoreCase = true) || s.startsWith("https://", ignoreCase = true)) {
-            s = runCatching {
-                android.net.Uri.parse(s).host?.trim().orEmpty()
-            }.getOrDefault("")
-            if (s.isEmpty()) return raw.trim()
-        } else if ('/' in s) {
-            s = s.substringBefore('/').trim()
-        }
-        return s.trim().trimEnd('.')
-    }
+    fun normalizeRuleInput(raw: String): String = GraphiteBypassRuleInput.normalize(raw)
 
     fun hasDomainRules(raw: String): Boolean {
         return parseRules(raw).any { parseRule(it) == null && domainLookupHosts(it) != null }
