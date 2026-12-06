@@ -120,6 +120,8 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 		inner.Close()
 		t.Fatal(err)
 	}
+	serverCtx, serverCancel := context.WithCancel(context.Background())
+	var serverConnections sync.Map
 	var serverWG sync.WaitGroup
 	serverWG.Add(1)
 	go func() {
@@ -129,10 +131,18 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 			if err != nil {
 				return
 			}
+			serverConnections.Store(c, struct{}{})
 			serverWG.Add(1)
 			go func() {
 				defer serverWG.Done()
+				defer serverConnections.Delete(c)
 				defer c.Close()
+				hctx, hcancel := context.WithTimeout(serverCtx, 15*time.Second)
+				err := c.(*dtls.Conn).HandshakeContext(hctx)
+				hcancel()
+				if err != nil {
+					return
+				}
 				c.SetDeadline(time.Now().Add(5 * time.Second))
 				b := make([]byte, 4096)
 				n, err := c.Read(b)
@@ -158,7 +168,12 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 			}()
 		}
 	}()
-	defer func() { ln.Close(); serverWG.Wait() }()
+	defer func() {
+		serverCancel()
+		ln.Close()
+		serverConnections.Range(func(k, v any) bool { k.(net.Conn).Close(); return true })
+		serverWG.Wait()
+	}()
 	peer := ln.Addr().(*net.UDPAddr)
 	for _, workers := range []int{1, 8, 10} {
 		t.Run(fmt.Sprintf("workers=%d", workers), func(t *testing.T) {
@@ -178,7 +193,7 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 						done <- err
 					}(id)
 				}
-				timeout := time.NewTimer(5 * time.Second)
+				timeout := time.NewTimer(15 * time.Second)
 				for id := 0; id < workers; id++ {
 					select {
 					case conf := <-configs:

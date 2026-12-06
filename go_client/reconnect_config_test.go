@@ -110,6 +110,12 @@ func TestReconnectDTLSTURNBadConfigReleasesSession(t *testing.T) {
 			go func(c net.Conn) {
 				defer wg.Done()
 				defer c.Close()
+				hctx, hcancel := context.WithTimeout(quit, 10*time.Second)
+				err := c.(*dtls.Conn).HandshakeContext(hctx)
+				hcancel()
+				if err != nil {
+					return
+				}
 				c.SetDeadline(time.Now().Add(10 * time.Second))
 				buf := make([]byte, 1024)
 				if _, e := c.Read(buf); e != nil {
