@@ -1,0 +1,25 @@
+{
+  "kind": "server-worker-recovery-hotfix",
+  "compatible_client": "1.2.7",
+  "baseline": "ee0d47ffef0f85c61b0a42a88aa1c20961abd491",
+  "baseline_result": "fails on generation 2 worker 3 with DENIED:worker_limit",
+  "patched_server_race_suite": "pass, three runs",
+  "real_handler_sessions_with_data": 288,
+  "concurrent_slot_replacements": 2880,
+  "quota_raised": false,
+  "cross_device_isolation": "pass",
+  "production_deployed": false,
+  "new_apk_required_for_core_fix": false,
+  "binaries": [
+    {
+      "name": "wdtt-server-linux-amd64",
+      "bytes": 14549872,
+      "sha256": "42620d6ca9f651eadd2a6a0599133024cedcce60f4fed818823de28c8d03bd53"
+    },
+    {
+      "name": "wdtt-server-linux-arm64",
+      "bytes": 13509826,
+      "sha256": "8f60af786f42672a473ea664fa0754688e6a8f095934482bb327a89323ab784e"
+    }
+  ]
+}
