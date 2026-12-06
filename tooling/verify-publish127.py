@@ -37,14 +37,29 @@ for a in m['artifacts']:
 
 def gh(*args):
  return subprocess.check_output(['gh',*args],text=True)
-# Refuse to overwrite a previously created release or tag.
-existing=subprocess.run(['gh','release','view',tag,'--repo',repo],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-assert existing.returncode!=0,'Release exists; inspect it before retrying'
-existing_tag=subprocess.run(['gh','api','repos/'+repo+'/git/ref/tags/'+tag],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-assert existing_tag.returncode!=0,'Tag already exists'
-subprocess.run(['gh','release','create',tag,'--repo',repo,'--target',os.environ['GITHUB_SHA'],'--title','Graphite 1.2.7 — переподключение потоков','--notes-file','RELEASE-NOTES-1.2.7.md','--draft'],check=True)
-subprocess.run(['gh','release','upload',tag,'--repo',repo,*[str(out/n) for n in sorted(expected|{'release127.json','SHA256SUMS.txt'})]],check=True)
-release=json.loads(gh('api','repos/'+repo+'/releases/tags/'+tag))
+# Resume only this already-created draft; never overwrite a published release.
+records=json.loads(gh('api','repos/'+repo+'/releases?per_page=20'))
+existing=[x for x in records if x['tag_name']==tag]
+assert len(existing)<=1
+if existing:
+    release=existing[0]
+    assert release['draft'] is True, 'Refusing to overwrite a published release'
+    assert release['id']==471143234, 'Unexpected pre-existing release'
+    assert release['target_commitish']=='1ba3b63b4d770bd2df710cbe11a8d4c3f80468ae', 'Unexpected draft source'
+    subprocess.run(['git','diff','--exit-code',source,release['target_commitish'],'--','app','go_client','server','scripts','go.mod','go.sum'],check=True)
+else:
+    subprocess.run(['gh','release','create',tag,'--repo',repo,'--target',os.environ['GITHUB_SHA'],'--title','Graphite 1.2.7 — переподключение потоков','--notes-file','RELEASE-NOTES-1.2.7.md','--draft'],check=True)
+    release=next(x for x in json.loads(gh('api','repos/'+repo+'/releases?per_page=20')) if x['tag_name']==tag)
+release=json.loads(gh('api','repos/'+repo+'/releases/'+str(release['id'])))
+allowed=expected|{'release127.json','SHA256SUMS.txt'}
+assert {x['name'] for x in release['assets']}<=allowed, 'Unexpected draft assets'
+for asset in release['assets']:
+    path=out/asset['name']
+    assert asset['size']==path.stat().st_size and asset['digest']=='sha256:'+hashlib.sha256(path.read_bytes()).hexdigest(), 'Existing draft asset mismatch'
+missing=allowed-{x['name'] for x in release['assets']}
+if missing:
+    subprocess.run(['gh','release','upload',tag,'--repo',repo,*[str(out/n) for n in sorted(missing)]],check=True)
+release=json.loads(gh('api','repos/'+repo+'/releases/'+str(release['id'])))
 assert release['draft'] is True and {a['name'] for a in release['assets']}==expected|{'release127.json','SHA256SUMS.txt'}, 'Verification assertion at source line 48'
 for asset in release['assets']:
  p=out/asset['name'];assert asset['size']==p.stat().st_size
