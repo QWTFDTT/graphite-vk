@@ -1,0 +1,43 @@
+{
+  "version": "1.2.10",
+  "versionCode": 14,
+  "package": "net.graphite.vk",
+  "runtime_source_commit": "392fe1584b875b1dca812a00bbfba9ebc73df006",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "server": {
+    "revision": "1.2.9",
+    "sha256": {
+      "server": "7c2895c0220d97cc5ec80b3166317fd7d0d4a569a62d56b8c7fa5a76746d7974",
+      "server-arm64": "6950f97195e7f018072ab704906c228bcf4313aae9117f6214639d819c81a8ed"
+    }
+  },
+  "artifacts": [
+    {
+      "name": "Graphite-1.2.10-arm64-v8a.apk",
+      "bytes": 29422454,
+      "sha256": "dac0d341f1ef6228f1dd37f1e692d3ccfe82199c09e71e215ef011cc1fd16601"
+    },
+    {
+      "name": "Graphite-1.2.10-armeabi-v7a.apk",
+      "bytes": 29983557,
+      "sha256": "aa85995be773497a9e19e1c20d6ff2ad3584fed7e971fe9583efe4f207109e68"
+    },
+    {
+      "name": "Graphite-1.2.10-x86_64.apk",
+      "bytes": 30134655,
+      "sha256": "54462b2c5b627f22f5eb817819874a1c845c8933b11d1def4bfdc1257018374d"
+    },
+    {
+      "name": "Graphite-1.2.10-universal.apk",
+      "bytes": 45926353,
+      "sha256": "06cf3511287ad8963fca94b3e032fad57784dc8ff06f6ce170f7136a0c91b2b8"
+    }
+  ],
+  "jvm_tests": 66,
+  "jvm_failures": 0,
+  "upgrade_from": {
+    "1.2.8": 13,
+    "1.2.9": 13
+  },
+  "device_validation": "not_performed"
+}
