@@ -1,0 +1,508 @@
+{
+  "single_transfer_bytes": 6000000,
+  "workers_per_call": 8,
+  "runs": [
+    {
+      "readiness": [
+        {
+          "case": "baseline-1calls",
+          "expected_workers": 8,
+          "ready_workers": 8,
+          "all_ready": true
+        },
+        {
+          "case": "ack-1calls",
+          "expected_workers": 8,
+          "ready_workers": 8,
+          "all_ready": true
+        },
+        {
+          "case": "ack-3calls",
+          "expected_workers": 24,
+          "ready_workers": 24,
+          "all_ready": true
+        },
+        {
+          "case": "baseline-3calls",
+          "expected_workers": 24,
+          "ready_workers": 24,
+          "all_ready": true
+        }
+      ],
+      "binary_hashes": {
+        "baseline": "40d27eb6d8ba7ac43ed5cbde02eb5c3e7d9a3161e358b454cf5fc94b9c649fc2",
+        "ack": "c920377afca9648705c65f53aeca76ec76bef7e6a01bec68d1476c6b28450e4a"
+      },
+      "direct_mbps": [
+        113.274336,
+        120.754712
+      ],
+      "parallel_totals": [
+        {
+          "case": "baseline-1calls-parallel-total",
+          "bytes": 6000000,
+          "seconds": 15.874266219965648,
+          "all_complete": true,
+          "mbps": 3.0237618126643637
+        },
+        {
+          "case": "ack-1calls-parallel-total",
+          "bytes": 6000000,
+          "seconds": 4.740239761013072,
+          "all_complete": true,
+          "mbps": 10.126070076620252
+        },
+        {
+          "case": "ack-3calls-parallel-total",
+          "bytes": 6000000,
+          "seconds": 2.156119206978474,
+          "all_complete": true,
+          "mbps": 22.26221993878802
+        },
+        {
+          "case": "baseline-3calls-parallel-total",
+          "bytes": 6000000,
+          "seconds": 9.35191714100074,
+          "all_complete": true,
+          "mbps": 5.132637434260197
+        }
+      ],
+      "path_metrics": {
+        "baseline-1calls": {
+          "workers": 8,
+          "up_packets": [
+            729,
+            584,
+            1288,
+            1991,
+            1604,
+            1181,
+            1741,
+            683
+          ],
+          "down_packets": [
+            1650,
+            1103,
+            1692,
+            2782,
+            2322,
+            1687,
+            2099,
+            1612
+          ],
+          "return_drops": 0
+        },
+        "ack-1calls": {
+          "workers": 8,
+          "up_packets": [
+            1567,
+            1569,
+            1569,
+            1565,
+            1569,
+            1568,
+            1567,
+            1569
+          ],
+          "down_packets": [
+            1875,
+            1754,
+            1725,
+            1834,
+            2260,
+            1866,
+            2106,
+            1716
+          ],
+          "return_drops": 0
+        },
+        "ack-3calls": {
+          "workers": 24,
+          "up_packets": [
+            579,
+            577,
+            576,
+            578,
+            579,
+            581,
+            577,
+            579,
+            576,
+            578,
+            576,
+            576,
+            576,
+            576,
+            576,
+            577,
+            579,
+            580,
+            577,
+            577,
+            578,
+            577,
+            577,
+            577
+          ],
+          "down_packets": [
+            466,
+            707,
+            518,
+            489,
+            494,
+            834,
+            423,
+            1061,
+            666,
+            633,
+            500,
+            458,
+            824,
+            683,
+            764,
+            600,
+            569,
+            804,
+            556,
+            553,
+            776,
+            598,
+            539,
+            592
+          ],
+          "return_drops": 0
+        },
+        "baseline-3calls": {
+          "workers": 24,
+          "up_packets": [
+            299,
+            394,
+            349,
+            308,
+            924,
+            329,
+            435,
+            567,
+            381,
+            326,
+            813,
+            530,
+            349,
+            177,
+            161,
+            552,
+            680,
+            245,
+            402,
+            583,
+            493,
+            684,
+            426,
+            277
+          ],
+          "down_packets": [
+            559,
+            497,
+            376,
+            425,
+            809,
+            553,
+            597,
+            764,
+            401,
+            538,
+            847,
+            873,
+            685,
+            473,
+            582,
+            746,
+            656,
+            442,
+            605,
+            766,
+            912,
+            519,
+            597,
+            725
+          ],
+          "return_drops": 0
+        }
+      }
+    },
+    {
+      "readiness": [
+        {
+          "case": "baseline-3calls",
+          "expected_workers": 24,
+          "ready_workers": 24,
+          "all_ready": true
+        },
+        {
+          "case": "ack-3calls",
+          "expected_workers": 24,
+          "ready_workers": 24,
+          "all_ready": true
+        },
+        {
+          "case": "ack-1calls",
+          "expected_workers": 8,
+          "ready_workers": 8,
+          "all_ready": true
+        },
+        {
+          "case": "baseline-1calls",
+          "expected_workers": 8,
+          "ready_workers": 8,
+          "all_ready": true
+        }
+      ],
+      "binary_hashes": {
+        "baseline": "40d27eb6d8ba7ac43ed5cbde02eb5c3e7d9a3161e358b454cf5fc94b9c649fc2",
+        "ack": "c920377afca9648705c65f53aeca76ec76bef7e6a01bec68d1476c6b28450e4a"
+      },
+      "direct_mbps": [
+        117.431192,
+        111.69284
+      ],
+      "parallel_totals": [
+        {
+          "case": "baseline-3calls-parallel-total",
+          "bytes": 6000000,
+          "seconds": 18.87482743797591,
+          "all_complete": true,
+          "mbps": 2.5430696072709313
+        },
+        {
+          "case": "ack-3calls-parallel-total",
+          "bytes": 6000000,
+          "seconds": 3.779160788981244,
+          "all_complete": true,
+          "mbps": 12.701232543466206
+        },
+        {
+          "case": "ack-1calls-parallel-total",
+          "bytes": 6000000,
+          "seconds": 5.895752270997036,
+          "all_complete": true,
+          "mbps": 8.141454693767633
+        },
+        {
+          "case": "baseline-1calls-parallel-total",
+          "bytes": 6000000,
+          "seconds": 17.87663449102547,
+          "all_complete": true,
+          "mbps": 2.6850691624364327
+        }
+      ],
+      "path_metrics": {
+        "baseline-3calls": {
+          "workers": 24,
+          "up_packets": [
+            372,
+            641,
+            359,
+            292,
+            408,
+            402,
+            322,
+            412,
+            728,
+            426,
+            385,
+            288,
+            547,
+            188,
+            491,
+            441,
+            312,
+            266,
+            536,
+            140,
+            409,
+            777,
+            454,
+            576
+          ],
+          "down_packets": [
+            706,
+            790,
+            501,
+            500,
+            492,
+            450,
+            552,
+            527,
+            911,
+            673,
+            591,
+            534,
+            887,
+            473,
+            855,
+            526,
+            512,
+            414,
+            699,
+            449,
+            688,
+            888,
+            670,
+            662
+          ],
+          "return_drops": 0
+        },
+        "ack-3calls": {
+          "workers": 24,
+          "up_packets": [
+            523,
+            524,
+            524,
+            524,
+            525,
+            523,
+            523,
+            526,
+            524,
+            524,
+            526,
+            523,
+            525,
+            526,
+            526,
+            526,
+            523,
+            524,
+            526,
+            523,
+            525,
+            523,
+            527,
+            524
+          ],
+          "down_packets": [
+            805,
+            490,
+            441,
+            765,
+            534,
+            555,
+            549,
+            438,
+            758,
+            693,
+            594,
+            722,
+            887,
+            647,
+            523,
+            956,
+            496,
+            595,
+            472,
+            665,
+            532,
+            649,
+            715,
+            581
+          ],
+          "return_drops": 0
+        },
+        "ack-1calls": {
+          "workers": 8,
+          "up_packets": [
+            1428,
+            1426,
+            1429,
+            1426,
+            1430,
+            1426,
+            1431,
+            1430
+          ],
+          "down_packets": [
+            2181,
+            1603,
+            1842,
+            1819,
+            1874,
+            1841,
+            2052,
+            1771
+          ],
+          "return_drops": 0
+        },
+        "baseline-1calls": {
+          "workers": 8,
+          "up_packets": [
+            1601,
+            1155,
+            1001,
+            816,
+            1903,
+            1091,
+            1190,
+            1536
+          ],
+          "down_packets": [
+            1877,
+            1669,
+            1587,
+            1597,
+            2622,
+            1600,
+            2056,
+            1939
+          ],
+          "return_drops": 0
+        }
+      }
+    }
+  ],
+  "samples": [
+    {
+      "calls": 1,
+      "variant": "baseline",
+      "mbps": [
+        3.942176,
+        2.356288,
+        4.899456,
+        3.151672
+      ],
+      "median_mbps": 3.5469239999999997
+    },
+    {
+      "calls": 1,
+      "variant": "ack",
+      "mbps": [
+        11.790712,
+        9.353072,
+        10.206248,
+        9.52948
+      ],
+      "median_mbps": 9.867864
+    },
+    {
+      "calls": 3,
+      "variant": "baseline",
+      "mbps": [
+        5.248192,
+        4.299912,
+        3.792064,
+        3.509536
+      ],
+      "median_mbps": 4.0459879999999995
+    },
+    {
+      "calls": 3,
+      "variant": "ack",
+      "mbps": [
+        18.497104,
+        16.489176,
+        18.67704,
+        17.890416
+      ],
+      "median_mbps": 18.193759999999997
+    }
+  ]
+}

@@ -24,6 +24,13 @@ class GraphiteConfig private constructor(context: Context) {
     private val prefs=context.applicationContext.getSharedPreferences("graphite-mode",Context.MODE_PRIVATE)
     private val secure=SecureStringStore(context.applicationContext)
     val role=MutableStateFlow(prefs.getString("role","")?:"")
+    val vpnSource=MutableStateFlow(prefs.getString("vpn_source","admin")?:"admin")
+    fun selectVpnSource(value:String){require(value in listOf("admin","subscription"));prefs.edit().putString("vpn_source",value).apply();vpnSource.value=value}
+    val activeServerId=MutableStateFlow(prefs.getString("active_server_id","")?:"")
+    fun selectServer(id:String){prefs.edit().putString("active_server_id",id).apply();activeServerId.value=id}
+    // Parameters obtained from the broker, not a claim that a TURN path is READY.
+    val preparedCalls=MutableStateFlow(0)
+    val assignedCalls=MutableStateFlow(0)
     val calls=MutableStateFlow(prefs.getInt("calls",3).coerceIn(1,10))
     val workers=MutableStateFlow(prefs.getInt("workers",4).coerceIn(1,8))
     val subscription=MutableStateFlow(secure.decrypt(prefs.getString("subscription",null))?:"")
@@ -49,6 +56,10 @@ object GraphiteHttps {
         val key=pin.orEmpty()
         return clients.getOrPut(key){buildClient(pin)}
     }
+    @Synchronized
+    fun brokerClient(pin:String):OkHttpClient=clients.getOrPut("broker:"+pin){
+        buildClient(pin).newBuilder().readTimeout(120,TimeUnit.SECONDS).callTimeout(150,TimeUnit.SECONDS).build()
+    }
     private fun buildClient(pin:String?):OkHttpClient {
         val builder=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS)
             .callTimeout(35,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false)
@@ -73,7 +84,7 @@ object GraphiteHttps {
 }
 
 object GraphiteSubscriptions {
-    suspend fun import(context:Context,link:String):Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun import(context:Context,link:String,adminManaged:Boolean=false):Result<Int> = withContext(Dispatchers.IO) {
         try {
             val raw=link.trim();require(raw.length in 1..8192){"Проверьте ссылку подписки"}
             var uri=Uri.parse(raw)
@@ -100,11 +111,12 @@ object GraphiteSubscriptions {
             val calls=(root?.optInt("callLimit",3)?:3).coerceIn(1,10)
             val workers=(root?.optInt("workersPerCall",profile.workersPerHash)?:profile.workersPerHash).coerceIn(1,8)
             val hashes=profile.vkHashes.split(',').map{it.trim()}.filter{it.isNotBlank()}.distinct().take(calls).joinToString(",")
-            store.save(profile.peer,hashes,"",workers,"udp",9000)
-            store.saveConnectionPassword(profile.password);store.saveVkAccountWorkersPerHash(workers)
+            store.save(profile.peer,hashes,"",workers,"udp",9000,serverAccountWorkers=workers)
+            store.saveConnectionPassword(profile.password)
             store.saveVkAuthMode("account");store.saveTurnHosts("");store.saveManualPortsEnabled(false)
             store.saveConnectionMode(SettingsStore.CONNECTION_MODE_VPN)
             GraphiteConfig.get(context).saveSubscription(raw,calls,workers)
+            GraphiteConfig.get(context).selectVpnSource(if(adminManaged)"admin" else "subscription")
             Result.success(calls)
         } catch(e:CancellationException){throw e}
         catch(e:Exception){Result.failure(IllegalArgumentException(e.message?:"Не удалось импортировать подписку"))}

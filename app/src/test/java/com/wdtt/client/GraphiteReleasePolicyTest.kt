@@ -24,4 +24,7 @@ class GraphiteReleasePolicyTest {
  @Test fun rejectsWrongPort(){assertFalse(isTrustedGraphiteApkUrl(apk.replace("github.com/","github.com:8443/")))}
  @Test fun sameVersion(){assertFalse(isNewerVersion("1.1.1","v1.1.1"))}
  @Test fun updatesBothOldVersions(){assertTrue(isNewerVersion("1.0.0","v1.1.1"));assertTrue(isNewerVersion("1.1.0","v1.1.1"))}
+ @Test fun acceptsRenamedOwnerCaseInsensitive(){assertTrue(isTrustedGraphiteApkUrl(apk.replace("QWTFDTT","qwtfdtt")))}
+ @Test fun rejectsDifferentOwner(){assertFalse(isTrustedGraphiteApkUrl(apk.replace("QWTFDTT","unrelated-owner")))}
+ @Test fun rejectsOwnerSuffix(){assertFalse(isTrustedGraphiteApkUrl(apk.replace("QWTFDTT","QWTFDTT-evil")))}
 }

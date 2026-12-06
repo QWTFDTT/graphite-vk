@@ -1,0 +1,3 @@
+publish-candidate	Publish prerelease only; never replace stable or existing assets	2026-12-05T17:46:14.9224402Z ^[[36;1m  echo 'Version v1.2.3 already exists; refusing to replace signed artifacts.'^[[0m
+publish-candidate	Publish prerelease only; never replace stable or existing assets	2026-12-05T17:46:16.0310591Z HTTP 403: Resource not accessible by integration (https://api.github.com/repos/aminmagamed738-cloud/graphite-vk/releases)
+publish-candidate	Publish prerelease only; never replace stable or existing assets	2026-12-05T17:46:16.0358131Z ##[error]Process completed with exit code 1.

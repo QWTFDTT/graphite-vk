@@ -7,6 +7,7 @@ import (
 	"log"
 	"math/rand"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -99,12 +100,39 @@ func (c *obfsDirectConn) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-func (c *obfsDirectConn) Close() error                       { return nil }
+func (c *obfsDirectConn) Close() error                       { return c.relay.Close() }
 func (c *obfsDirectConn) LocalAddr() net.Addr                { return c.relay.LocalAddr() }
 func (c *obfsDirectConn) RemoteAddr() net.Addr               { return c.peer }
 func (c *obfsDirectConn) SetDeadline(t time.Time) error      { return c.relay.SetDeadline(t) }
 func (c *obfsDirectConn) SetReadDeadline(t time.Time) error  { return c.relay.SetReadDeadline(t) }
 func (c *obfsDirectConn) SetWriteDeadline(t time.Time) error { return c.relay.SetWriteDeadline(t) }
+
+// DTLS must write through to TURN synchronously. The former asynchronous
+// pipe acknowledged close_notify before it was sent; STOP closed the pipe and
+// relay first, leaving a live server session at a relay address TURN can reuse.
+type obfsPacketConn struct{ *obfsDirectConn }
+
+func (c *obfsPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	n, err := c.Read(p)
+	return n, c.peer, err
+}
+func (c *obfsPacketConn) WriteTo(p []byte, _ net.Addr) (int, error) {
+	return c.Write(p)
+}
+
+// TURN deallocation can otherwise overtake delivery/processing of the last
+// UDP close alert. Keep the allocation alive for a bounded drain interval;
+// all workers retire concurrently, not one interval per worker in series.
+type drainingPacketConn struct {
+	net.PacketConn
+	once     sync.Once
+	closeErr error
+}
+
+func (c *drainingPacketConn) Close() error {
+	c.once.Do(func() { time.Sleep(100 * time.Millisecond); c.closeErr = c.PacketConn.Close() })
+	return c.closeErr
+}
 
 // handshakeSem ограничивает одновременные DTLS-рукопожатия. Было 3: на
 // 18+ потоках рукопожатия шли тройками, а одно зависшее держало слот до
@@ -153,9 +181,14 @@ func RunSession(
 	stats *Stats,
 	allocateGate <-chan time.Time,
 ) (bool, error) {
+	pathMetrics := os.Getenv("GRAPHITE_PATH_METRICS") == "1"
+	var pathUpPackets, pathUpBytes, pathDownPackets, pathDownBytes, pathReturnDrops atomic.Uint64
+	defer func() {
+		if pathMetrics {
+			log.Printf("[PATH] worker=%d up_packets=%d up_bytes=%d down_packets=%d down_bytes=%d return_drops=%d", sessionID, pathUpPackets.Load(), pathUpBytes.Load(), pathDownPackets.Load(), pathDownBytes.Load(), pathReturnDrops.Load())
+		}
+	}()
 	configDelivered := false
-	var firstWrapUp uint32
-	var firstWrapDown uint32
 	var firstWireWrite uint32
 	var firstWireRead uint32
 
@@ -220,7 +253,16 @@ func RunSession(
 		}
 	}
 
+	// Allocate does not accept a context. During this phase alone, interrupt
+	// pending STUN transactions/socket I/O on STOP instead of forcing Android
+	// to SIGKILL us and abandon the old allocation. Once allocated, the normal
+	// relay Close path sends TURN Refresh(lifetime=0) before transport teardown.
+	stopAllocate := context.AfterFunc(ctx, func() {
+		tc.Close()
+		_ = turnConnCloser.Close()
+	})
 	relay, err := tc.Allocate()
+	stopAllocate()
 	if err != nil {
 		if isAuthError(err) {
 			handleAuthError(creds.CacheStreamID)
@@ -261,7 +303,6 @@ func RunSession(
 	useWrap := len(tp.WrapKey) == wrapKeyLen
 
 	var activeConn net.Conn
-	var relayWg sync.WaitGroup
 
 	if useWrap && (tp.NoDTLS || tp.RawMode) {
 		// ─── Прямой режим: RTP-obfs AEAD прямо поверх TURN relay, без DTLS ───
@@ -282,101 +323,22 @@ func RunSession(
 		}
 		log.Printf("[ВОРКЕР #%d] [ПРЯМОЙ] Без DTLS, только RTP-obfs AEAD ✓", sessionID)
 	} else {
-		// ─── Классический режим: DTLS поверх RTP-obfs (обратная совместимость) ───
-		pipeA, pipeB := connutil.AsyncPacketPipe()
-		defer pipeA.Close()
-		defer pipeB.Close()
-
-		var dtlsObfsCfg *ObfsConfig
-		var obfsWriteState *ObfsState
+		// DTLS writes (including close_notify) reach TURN before Close returns.
+		// No queued bridge packets or relay goroutines survive a session.
+		var packetConn net.PacketConn = relay
 		if useWrap {
-			dtlsObfsCfg, err = NewObfsConfig(tp.ObfsMode)
-			if err != nil {
-				return false, fmt.Errorf("RTP-obfs config: %w", err)
+			cfg, cfgErr := NewObfsConfig(tp.ObfsMode)
+			if cfgErr != nil {
+				return false, fmt.Errorf("RTP-obfs config: %w", cfgErr)
 			}
-			obfsWriteState, err = NewObfsState()
-			if err != nil {
-				return false, fmt.Errorf("RTP-obfs state: %w", err)
+			state, stateErr := NewObfsState()
+			if stateErr != nil {
+				return false, fmt.Errorf("RTP-obfs state: %w", stateErr)
 			}
+			packetConn = &obfsPacketConn{&obfsDirectConn{
+				relay: relay, peer: peer, wrapKey: tp.WrapKey, cfg: cfg, writeState: state,
+			}}
 		}
-
-		relayWg.Add(2)
-		stopRelay := context.AfterFunc(sessCtx, func() {
-			_ = relay.SetDeadline(time.Now())
-			_ = pipeA.SetDeadline(time.Now())
-		})
-		defer stopRelay()
-
-		// relay → pipeA (UNWRAP: strip RTP header + decrypt)
-		go func() {
-			defer relayWg.Done()
-			defer sessCancel()
-			// Max incoming: RTP header (12) + AEAD tag (16) + padding.
-			readBufLen := readBufSize + 80
-			buf := make([]byte, readBufLen)
-			plain := make([]byte, readBufSize)
-			var replay replayWindow
-			for {
-				n, _, readErr := relay.ReadFrom(buf)
-				if readErr != nil {
-					return
-				}
-				payload := buf[:n]
-				if useWrap {
-					if !obfsIsRTPPacket(payload) {
-						log.Printf("[СЕССИЯ #%d] OBFS unwrap: unexpected packet (n=%d)", sessionID, n)
-						continue
-					}
-					m, wrapErr := obfsUnwrapPacket(tp.WrapKey, payload, plain)
-					if wrapErr != nil {
-						log.Printf("[СЕССИЯ #%d] OBFS unwrap: %v (n=%d)", sessionID, wrapErr, n)
-						continue
-					}
-					if !replay.accept(payload) {
-						continue
-					}
-					payload = plain[:m]
-				}
-				if atomic.CompareAndSwapUint32(&firstWrapUp, 0, 1) {
-					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно расшифрован/получен ПЕРВЫЙ пакет от TURN Relay (%d байт)", sessionID, len(payload))
-				}
-				if _, writeErr := pipeA.WriteTo(payload, peer); writeErr != nil {
-					return
-				}
-			}
-		}()
-
-		// pipeA → relay (WRAP: add RTP header + encrypt)
-		go func() {
-			defer relayWg.Done()
-			defer sessCancel()
-			b := make([]byte, readBufSize)
-			var wire []byte // owned by this single writer goroutine
-			for {
-				n, _, readErr := pipeA.ReadFrom(b)
-				if readErr != nil {
-					return
-				}
-				out := b[:n]
-				if useWrap {
-					if dtlsObfsCfg != nil && obfsWriteState != nil {
-						wrapped, wrapErr := obfsWrapPacketInto(wire, tp.WrapKey, out, dtlsObfsCfg, obfsWriteState)
-						if wrapErr != nil {
-							log.Printf("[СЕССИЯ #%d] OBFS wrap: %v", sessionID, wrapErr)
-							return
-						}
-						wire = wrapped
-						out = wrapped
-					}
-				}
-				if atomic.CompareAndSwapUint32(&firstWrapDown, 0, 1) {
-					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно зашифрован/отправлен ПЕРВЫЙ пакет на TURN Relay (%d байт)", sessionID, len(out))
-				}
-				if _, writeErr := relay.WriteTo(out, peer); writeErr != nil {
-					return
-				}
-			}
-		}()
 
 		// DTLS с поддержкой Connection ID (без SNI)
 		cert, err := selfsign.GenerateSelfSigned()
@@ -402,7 +364,7 @@ func RunSession(
 			// No ServerName (SNI) — less detectable by DPI
 		}
 
-		dtlsConn, err := dtls.Client(pipeB, peer, dtlsCfg)
+		dtlsConn, err := dtls.Client(&drainingPacketConn{PacketConn: packetConn}, peer, dtlsCfg)
 		if err != nil {
 			<-handshakeSem
 			return false, fmt.Errorf("DTLS клиент: %w", err)
@@ -429,6 +391,26 @@ func RunSession(
 	}
 	defer activeConn.Close()
 
+	connClosed := make(chan struct{})
+	stopConn := context.AfterFunc(sessCtx, func() {
+		defer close(connClosed)
+		_ = activeConn.Close()
+	})
+	defer func() {
+		// AfterFunc's stop function does NOT join a running callback. Without
+		// this barrier, proxy readers can exit as soon as DTLS marks itself
+		// closed, and outer defers deallocate TURN while close_notify is still
+		// being written by the callback.
+		if !stopConn() {
+			select {
+			case <-connClosed:
+			case <-time.After(time.Second):
+				_ = turnConnCloser.Close() // unblock a stalled network write
+				<-connClosed
+			}
+		}
+	}()
+
 	stats.ActiveConnections.Add(1)
 	defer stats.ActiveConnections.Add(-1)
 
@@ -440,7 +422,7 @@ func RunSession(
 			if strings.Contains(errStr, "FATAL_AUTH") {
 				return false, confErr
 			}
-			log.Printf("[ВОРКЕР #%d] Ошибка RAW-конфига: %v", sessionID, confErr)
+			return false, fmt.Errorf("raw config request failed: %w", confErr)
 		} else if ip != "" {
 			conf := fmt.Sprintf("RAWCONF:%s|%s|%d", ip, dnsCSV, mtu)
 			select {
@@ -452,7 +434,7 @@ func RunSession(
 				log.Printf("[ВОРКЕР #%d] RAW-конфиг уже был доставлен другим воркером", sessionID)
 			}
 		} else {
-			log.Printf("[ВОРКЕР #%d] Сервер ещё не назначил raw IP, повторим позже", sessionID)
+			return false, fmt.Errorf("raw config not ready: server returned NOCONF")
 		}
 	} else if getConfig && configCh != nil {
 		conf, confErr := RequestConfig(activeConn, localPort, deviceID, password)
@@ -461,7 +443,10 @@ func RunSession(
 			if strings.Contains(errStr, "FATAL_AUTH") {
 				return false, confErr
 			}
-			log.Printf("[ВОРКЕР #%d] Ошибка конфига: %v", sessionID, confErr)
+			// Release the shared config-request lease by ending this session.
+			// Keeping a healthy transport here used to block GETCONF retries for
+			// the full session lifetime after NOCONF / a bad reply.
+			return false, fmt.Errorf("config request failed: %w", confErr)
 		} else if conf != "" {
 			select {
 			case configCh <- conf:
@@ -472,7 +457,7 @@ func RunSession(
 				log.Printf("[ВОРКЕР #%d] Конфиг уже был доставлен другим воркером", sessionID)
 			}
 		} else {
-			log.Printf("[ВОРКЕР #%d] Сервер ещё не выдал WireGuard-конфиг, повторим позже", sessionID)
+			return false, fmt.Errorf("config not ready: server returned NOCONF")
 		}
 	} else {
 		if authErr := SendAuth(activeConn, deviceID, password); authErr != nil {
@@ -489,17 +474,12 @@ func RunSession(
 		PrioCh: make(chan []byte, prioBuf),
 	}
 	d.Register(slot)
-	defer d.Unregister(slot)
+	defer d.retireWorker(slot)
 
 	// Proxy activeConn ↔ Dispatcher
 	var proxyWg sync.WaitGroup
 	proxyWg.Add(3) // +1 for keepalive goroutine
 	sessionErrCh := make(chan error, 1)
-
-	stopConn := context.AfterFunc(sessCtx, func() {
-		_ = activeConn.SetDeadline(time.Now())
-	})
-	defer stopConn()
 
 	if tp.RawMode {
 		// Транспорт — UDP через TURN, у сервера нет способа узнать о разрыве
@@ -558,9 +538,7 @@ func RunSession(
 				for i := 17; i < size; i++ {
 					pkt[i] = keepaliveByte
 				}
-				select {
-				case slot.PrioCh <- pkt:
-				default:
+				if !d.enqueueWorkerPriority(slot, pkt) {
 					putPktBuf(pkt)
 				}
 			}
@@ -573,38 +551,10 @@ func RunSession(
 	go func() {
 		defer proxyWg.Done()
 		defer sessCancel()
-		defer func() {
-			for {
-				select {
-				case p := <-slot.PrioCh:
-					putPktBuf(p)
-				default:
-					goto drainSend
-				}
-			}
-		drainSend:
-			for {
-				select {
-				case p := <-slot.SendCh:
-					putPktBuf(p)
-				default:
-					return
-				}
-			}
-		}()
+		defer d.retireWorker(slot)
+		queue := workerPacketQueue{qos: os.Getenv("GRAPHITE_QUEUE_QOS") == "1"}
 		for {
-			var pkt []byte
-			var ok bool
-			select {
-			case pkt, ok = <-slot.PrioCh:
-			default:
-				select {
-				case <-sessCtx.Done():
-					return
-				case pkt, ok = <-slot.PrioCh:
-				case pkt, ok = <-slot.SendCh:
-				}
-			}
+			pkt, ok := queue.next(sessCtx, slot)
 			if !ok {
 				return
 			}
@@ -619,6 +569,10 @@ func RunSession(
 				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Отправлен ПЕРВЫЙ пакет в соединение (%d байт)", sessionID, len(pkt))
 			}
 			_, writeErr := activeConn.Write(pkt)
+			if pathMetrics && writeErr == nil {
+				pathUpPackets.Add(1)
+				pathUpBytes.Add(uint64(len(pkt)))
+			}
 			putPktBuf(pkt)
 			if writeErr != nil {
 				log.Printf("[ВОРКЕР #%d] Ошибка Writer: %v", sessionID, writeErr)
@@ -660,6 +614,10 @@ func RunSession(
 				continue
 			}
 			liveness.noteRx(time.Now())
+			if pathMetrics {
+				pathDownPackets.Add(1)
+				pathDownBytes.Add(uint64(n))
+			}
 
 			if atomic.CompareAndSwapUint32(&firstWireRead, 0, 1) {
 				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Получен ПЕРВЫЙ пакет из соединения (%d байт)", sessionID, n)
@@ -673,6 +631,9 @@ func RunSession(
 				putPktBuf(pkt)
 				return
 			default:
+				if pathMetrics {
+					pathReturnDrops.Add(1)
+				}
 				// ReturnCh полон — пакет дропается, но эта горутина не
 				// блокируется. Раньше здесь не было default: если writeLoop
 				// не успевал разгружать ReturnCh (например TUN.Write тормозит
@@ -690,7 +651,6 @@ func RunSession(
 
 	proxyWg.Wait()
 	sessCancel()
-	relayWg.Wait()
 	sessionWg.Wait()
 	log.Printf("[СЕССИЯ #%d] Завершена", sessionID)
 	select {

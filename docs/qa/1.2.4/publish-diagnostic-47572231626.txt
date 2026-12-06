@@ -1,0 +1,80 @@
+test_redundant_home_copy_removed (test_android124_wiring.Android124Wiring.test_redundant_home_copy_removed) ... ok
+test_status_icon_is_monochrome_with_safe_inset (test_android124_wiring.Android124Wiring.test_status_icon_is_monochrome_with_safe_inset) ... ok
+test_subscriber_metrics_are_not_admin_only (test_android124_wiring.Android124Wiring.test_subscriber_metrics_are_not_admin_only) ... ok
+test_backoff_still_blocks_even_warm_cache (test_broker_concurrency.BrokerConcurrencyTests.test_backoff_still_blocks_even_warm_cache) ... ok
+test_cached_result_is_copy_not_shared_mutable_record (test_broker_concurrency.BrokerConcurrencyTests.test_cached_result_is_copy_not_shared_mutable_record) ... ok
+test_concurrent_same_call_has_one_join (test_broker_concurrency.BrokerConcurrencyTests.test_concurrent_same_call_has_one_join) ... ok
+test_failed_join_releases_singleflight_and_can_retry_explicitly (test_broker_concurrency.BrokerConcurrencyTests.test_failed_join_releases_singleflight_and_can_retry_explicitly) ... ok
+test_session_change_cannot_publish_old_credentials (test_broker_concurrency.BrokerConcurrencyTests.test_session_change_cannot_publish_old_credentials) ... ok
+test_warm_cache_does_not_need_cold_batch_capacity (test_broker_concurrency.BrokerConcurrencyTests.test_warm_cache_does_not_need_cold_batch_capacity) ... ok
+test_both_worker_keys_share_datastore_transaction (test_client_configuration.ClientConfigurationWiring.test_both_worker_keys_share_datastore_transaction) ... ok
+test_import_explicitly_marks_subscription_source (test_client_configuration.ClientConfigurationWiring.test_import_explicitly_marks_subscription_source) ... ok
+test_import_updates_actual_account_worker_key (test_client_configuration.ClientConfigurationWiring.test_import_updates_actual_account_worker_key) ... ok
+test_personal_admin_import_is_explicit (test_client_configuration.ClientConfigurationWiring.test_personal_admin_import_is_explicit) ... ok
+test_server_refresh_updates_actual_account_worker_key (test_client_configuration.ClientConfigurationWiring.test_server_refresh_updates_actual_account_worker_key) ... ok
+test_start_uses_tested_profile_policy (test_client_configuration.ClientConfigurationWiring.test_start_uses_tested_profile_policy) ... ok
+test_admin_home_no_local_vk_panel (test_install_topology.InstallerTopology.test_admin_home_no_local_vk_panel) ... ok
+test_admin_start_no_local_vk_login (test_install_topology.InstallerTopology.test_admin_start_no_local_vk_login) ... ok
+test_backend_mode_survives_restart (test_install_topology.InstallerTopology.test_backend_mode_survives_restart) ... ok
+test_both_roles_use_server_for_start_and_renewal (test_install_topology.InstallerTopology.test_both_roles_use_server_for_start_and_renewal) ... ok
+test_clipboard_preview_sensitive (test_install_topology.InstallerTopology.test_clipboard_preview_sensitive) ... ok
+test_fresh_install_requires_server_vk (test_install_topology.InstallerTopology.test_fresh_install_requires_server_vk) ... ok
+test_native_admin_is_loopback_only (test_install_topology.InstallerTopology.test_native_admin_is_loopback_only) ... ok
+test_status_icon_has_alpha_mask_not_background (test_install_topology.InstallerTopology.test_status_icon_has_alpha_mask_not_background) ... ok
+test_emulator_gate_precedes_downloadable_artifact_and_not_release (test_release_pipeline.ReleasePipelineTests.test_emulator_gate_precedes_downloadable_artifact_and_not_release) ... ok
+test_pinned_tls_and_exact_manifest_are_required (test_release_pipeline.ReleasePipelineTests.test_pinned_tls_and_exact_manifest_are_required) ... ok
+test_push_trigger_matches_explicit_qa_request (test_release_pipeline.ReleasePipelineTests.test_push_trigger_matches_explicit_qa_request) ... ok
+test_qa_runs_from_trusted_main_and_checks_workflow_tree (test_release_pipeline.ReleasePipelineTests.test_qa_runs_from_trusted_main_and_checks_workflow_tree) ... ok
+test_concurrent_prepare_is_bounded (test_server_vk.AdministratorVpnTests.test_concurrent_prepare_is_bounded) ... ok
+test_disabled_access_is_not_silently_reenabled (test_server_vk.AdministratorVpnTests.test_disabled_access_is_not_silently_reenabled) ... ok
+test_expired_access_does_not_duplicate_calls (test_server_vk.AdministratorVpnTests.test_expired_access_does_not_duplicate_calls) ... ok
+test_first_start_creates_personal_access_not_master_password (test_server_vk.AdministratorVpnTests.test_first_start_creates_personal_access_not_master_password) ... ok
+test_missing_login_does_not_create_calls (test_server_vk.AdministratorVpnTests.test_missing_login_does_not_create_calls) ... ok
+test_native_https_mode_uses_regular_native_access (test_server_vk.AdministratorVpnTests.test_native_https_mode_uses_regular_native_access) ... ok
+test_native_write_retry_reuses_persisted_hash (test_server_vk.AdministratorVpnTests.test_native_write_retry_reuses_persisted_hash) ... ok
+test_repeated_start_reuses_access_and_call (test_server_vk.AdministratorVpnTests.test_repeated_start_reuses_access_and_call) ... ok
+test_required_confirmation_is_not_bypassed (test_server_vk.AdministratorVpnTests.test_required_confirmation_is_not_bypassed) ... ok
+test_vk_backoff_is_respected (test_server_vk.AdministratorVpnTests.test_vk_backoff_is_respected) ... ok
+test_cookie_cannot_be_forwarded_to_cdn (test_server_vk.BrokerTests.test_cookie_cannot_be_forwarded_to_cdn) ... ok
+test_created_calls_are_persisted_immediately (test_server_vk.BrokerTests.test_created_calls_are_persisted_immediately) ... ok
+test_errors_do_not_echo_credentials (test_server_vk.BrokerTests.test_errors_do_not_echo_credentials) ... ok
+test_failed_finish_keeps_call_for_retry (test_server_vk.BrokerTests.test_failed_finish_keeps_call_for_retry) ... ok
+test_failed_login_does_not_replace_previous_session (test_server_vk.BrokerTests.test_failed_login_does_not_replace_previous_session) ... ok
+test_finish_rejects_unowned_call_without_network (test_server_vk.BrokerTests.test_finish_rejects_unowned_call_without_network) ... ok
+test_finish_requires_documented_call_id (test_server_vk.BrokerTests.test_finish_requires_documented_call_id) ... ok
+test_finish_uses_official_method_and_persists (test_server_vk.BrokerTests.test_finish_uses_official_method_and_persists) ... ok
+test_interactive_challenge_requires_explicit_session_save (test_server_vk.BrokerTests.test_interactive_challenge_requires_explicit_session_save) ... ok
+test_logout_clears_session_and_credential_cache (test_server_vk.BrokerTests.test_logout_clears_session_and_credential_cache) ... ok
+test_logout_during_join_discards_inflight_credentials (test_server_vk.BrokerTests.test_logout_during_join_discards_inflight_credentials) ... ok
+test_no_session_never_falls_back_to_anonymous (test_server_vk.BrokerTests.test_no_session_never_falls_back_to_anonymous) ... ok
+test_rate_limit_is_persistent_and_blocks_network (test_server_vk.BrokerTests.test_rate_limit_is_persistent_and_blocks_network) ... ok
+test_save_validates_and_persists_private_session (test_server_vk.BrokerTests.test_save_validates_and_persists_private_session) ... ok
+test_session_rejects_header_injection (test_server_vk.BrokerTests.test_session_rejects_header_injection) ... ok
+test_short_lived_credentials_are_cached (test_server_vk.BrokerTests.test_short_lived_credentials_are_cached) ... ok
+test_untrusted_ok_endpoint_rejected (test_server_vk.BrokerTests.test_untrusted_ok_endpoint_rejected) ... ok
+test_cleanup_never_finishes_assigned_or_pending_self_access (test_server_vk.CallCleanupTests.test_cleanup_never_finishes_assigned_or_pending_self_access) ... ok
+test_empty_cleanup_makes_no_vk_requests (test_server_vk.CallCleanupTests.test_empty_cleanup_makes_no_vk_requests) ... ok
+test_full_vk_urls_are_preserved_as_assignments (test_server_vk.CallCleanupTests.test_full_vk_urls_are_preserved_as_assignments) ... ok
+test_unknown_assignments_fail_closed (test_server_vk.CallCleanupTests.test_unknown_assignments_fail_closed) ... ok
+test_bad_token_is_rejected_before_calling_vk (test_server_vk.GatewayTests.test_bad_token_is_rejected_before_calling_vk) ... ok
+test_complete_batch_is_not_marked_degraded (test_server_vk.GatewayTests.test_complete_batch_is_not_marked_degraded) ... ok
+test_expired_subscription_is_rejected (test_server_vk.GatewayTests.test_expired_subscription_is_rejected) ... ok
+test_finish_refuses_assigned_calls (test_server_vk.GatewayTests.test_finish_refuses_assigned_calls) ... ok
+test_native_admin_allowlist (test_server_vk.GatewayTests.test_native_admin_allowlist) ... ok
+test_native_create_passes_limits_to_native_store (test_server_vk.GatewayTests.test_native_create_passes_limits_to_native_store) ... ok
+test_native_subscription_rechecked_after_network (test_server_vk.GatewayTests.test_native_subscription_rechecked_after_network) ... ok
+test_partial_batch_is_explicit (test_server_vk.GatewayTests.test_partial_batch_is_explicit) ... ok
+test_personal_subscription_returns_only_assigned_calls (test_server_vk.GatewayTests.test_personal_subscription_returns_only_assigned_calls) ... ok
+test_removed_assignment_is_not_returned (test_server_vk.GatewayTests.test_removed_assignment_is_not_returned) ... ok
+test_revocation_during_join_is_rechecked (test_server_vk.GatewayTests.test_revocation_during_join_is_rechecked) ... ok
+test_turn_endpoint_is_post_only (test_server_vk.GatewayTests.test_turn_endpoint_is_post_only) ... ok
+test_unassigned_call_is_rejected (test_server_vk.GatewayTests.test_unassigned_call_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 74 tests in 0.204s
+
+OK
+Verifying Graphite-1.2.4-arm64-v8a.apk
+Traceback (most recent call last):
+  File "<stdin>", line 13, in <module>
+AssertionError

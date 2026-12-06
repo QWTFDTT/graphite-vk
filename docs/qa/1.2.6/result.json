@@ -1,0 +1,43 @@
+{
+  "runtime_source_commit": "0deb3bc41a69fadd8d8e12f62c4d3e817ce5e766",
+  "version": "1.2.6",
+  "versionCode": 11,
+  "package": "net.graphite.vk",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "jvm_tests": 61,
+  "jvm_failures": 0,
+  "jvm_errors": 0,
+  "python_tests": 79,
+  "prerelease": true,
+  "local_checks": {
+    "android_release_build": "pass",
+    "client_race_suite": "pass",
+    "server_race_suite": "pass",
+    "python_regression": "pass",
+    "wrapped_tcp_dtls_reconnects": "pass",
+    "apk_signatures_and_alignment": "pass"
+  },
+  "device_vk_route_validation": "not_performed",
+  "artifacts": [
+    {
+      "name": "Graphite-1.2.6-arm64-v8a.apk",
+      "bytes": 29367758,
+      "sha256": "7c988b55a4d9bcfc9a044b351ddff4099c1c6af48ddcd7234163eca176ca2ce3"
+    },
+    {
+      "name": "Graphite-1.2.6-armeabi-v7a.apk",
+      "bytes": 29928374,
+      "sha256": "10cf015f9a23663acc1254791d9dcf8662b8f1045d55d27ff36c138a96f8d4a7"
+    },
+    {
+      "name": "Graphite-1.2.6-universal.apk",
+      "bytes": 45864984,
+      "sha256": "c0551f9fe54e7160c721f755fc610cf1d7ad4c67d845b7b66bb11c2b413b76c4"
+    },
+    {
+      "name": "Graphite-1.2.6-x86_64.apk",
+      "bytes": 30079753,
+      "sha256": "edd18e625203832b12b907d664406b5e8ef5795b93913ec4ce42aa18e6a6a320"
+    }
+  ]
+}

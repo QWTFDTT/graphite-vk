@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/runner/work/graphite-vk/graphite-vk/tooling/graphite_smoke_124.py", line 108, in main
+    tap('Удалить');wait('Удалить пользователя?');tap('Удалить');wait('Пока нет пользователей.')
+    ~~~^^^^^^^^^^^
+  File "/home/runner/work/graphite-vk/graphite-vk/tooling/graphite_smoke_124.py", line 13, in tap
+    def tap(label):assert ui.tap(label),'Cannot tap '+label
+                          ~~~~~~^^^^^^^
+AssertionError: Cannot tap Удалить

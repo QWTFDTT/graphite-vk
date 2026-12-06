@@ -1,0 +1,3 @@
+# Graphite 1.2.5 — targeted visual review
+
+Reviewed actual Android 36 captures 04-settings.png and 10-notification-icon.png from successful run 47578360997. Settings show Graphite 1.2.5 with no cropped controls or overlaps; the complete monochrome Graphite notification icon is visible. This is a repository/updater migration, not a UI redesign. The prior 1.2.4 full eleven-frame review remains historical evidence; no claim that all eleven 1.2.5 frames were manually reopened. The README screenshot gallery remains removed. Automated checks cover all fourteen named regression assertions in result.json. Synthetic loopback fixture only; no physical-device, real VK/TURN throughput or handover claim.

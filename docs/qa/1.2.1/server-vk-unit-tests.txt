@@ -1,0 +1,39 @@
+test_admin_home_no_local_vk_panel (test_install_topology.InstallerTopology.test_admin_home_no_local_vk_panel) ... ok
+test_backend_mode_survives_restart (test_install_topology.InstallerTopology.test_backend_mode_survives_restart) ... ok
+test_clipboard_preview_sensitive (test_install_topology.InstallerTopology.test_clipboard_preview_sensitive) ... ok
+test_fresh_install_requires_server_vk (test_install_topology.InstallerTopology.test_fresh_install_requires_server_vk) ... ok
+test_native_admin_is_loopback_only (test_install_topology.InstallerTopology.test_native_admin_is_loopback_only) ... ok
+test_status_icon_has_alpha_mask_not_background (test_install_topology.InstallerTopology.test_status_icon_has_alpha_mask_not_background) ... ok
+test_cookie_cannot_be_forwarded_to_cdn (test_server_vk.BrokerTests.test_cookie_cannot_be_forwarded_to_cdn) ... ok
+test_created_calls_are_persisted_immediately (test_server_vk.BrokerTests.test_created_calls_are_persisted_immediately) ... ok
+test_errors_do_not_echo_credentials (test_server_vk.BrokerTests.test_errors_do_not_echo_credentials) ... ok
+test_failed_finish_keeps_call_for_retry (test_server_vk.BrokerTests.test_failed_finish_keeps_call_for_retry) ... ok
+test_failed_login_does_not_replace_previous_session (test_server_vk.BrokerTests.test_failed_login_does_not_replace_previous_session) ... ok
+test_finish_rejects_unowned_call_without_network (test_server_vk.BrokerTests.test_finish_rejects_unowned_call_without_network) ... ok
+test_finish_requires_documented_call_id (test_server_vk.BrokerTests.test_finish_requires_documented_call_id) ... ok
+test_finish_uses_official_method_and_persists (test_server_vk.BrokerTests.test_finish_uses_official_method_and_persists) ... ok
+test_interactive_challenge_requires_explicit_session_save (test_server_vk.BrokerTests.test_interactive_challenge_requires_explicit_session_save) ... ok
+test_logout_clears_session_and_credential_cache (test_server_vk.BrokerTests.test_logout_clears_session_and_credential_cache) ... ok
+test_logout_during_join_discards_inflight_credentials (test_server_vk.BrokerTests.test_logout_during_join_discards_inflight_credentials) ... ok
+test_no_session_never_falls_back_to_anonymous (test_server_vk.BrokerTests.test_no_session_never_falls_back_to_anonymous) ... ok
+test_rate_limit_is_persistent_and_blocks_network (test_server_vk.BrokerTests.test_rate_limit_is_persistent_and_blocks_network) ... ok
+test_save_validates_and_persists_private_session (test_server_vk.BrokerTests.test_save_validates_and_persists_private_session) ... ok
+test_session_rejects_header_injection (test_server_vk.BrokerTests.test_session_rejects_header_injection) ... ok
+test_short_lived_credentials_are_cached (test_server_vk.BrokerTests.test_short_lived_credentials_are_cached) ... ok
+test_untrusted_ok_endpoint_rejected (test_server_vk.BrokerTests.test_untrusted_ok_endpoint_rejected) ... ok
+test_bad_token_is_rejected_before_calling_vk (test_server_vk.GatewayTests.test_bad_token_is_rejected_before_calling_vk) ... ok
+test_expired_subscription_is_rejected (test_server_vk.GatewayTests.test_expired_subscription_is_rejected) ... ok
+test_finish_refuses_assigned_calls (test_server_vk.GatewayTests.test_finish_refuses_assigned_calls) ... ok
+test_native_admin_allowlist (test_server_vk.GatewayTests.test_native_admin_allowlist) ... ok
+test_native_create_passes_limits_to_native_store (test_server_vk.GatewayTests.test_native_create_passes_limits_to_native_store) ... ok
+test_native_subscription_rechecked_after_network (test_server_vk.GatewayTests.test_native_subscription_rechecked_after_network) ... ok
+test_personal_subscription_returns_only_assigned_calls (test_server_vk.GatewayTests.test_personal_subscription_returns_only_assigned_calls) ... ok
+test_removed_assignment_is_not_returned (test_server_vk.GatewayTests.test_removed_assignment_is_not_returned) ... ok
+test_revocation_during_join_is_rechecked (test_server_vk.GatewayTests.test_revocation_during_join_is_rechecked) ... ok
+test_turn_endpoint_is_post_only (test_server_vk.GatewayTests.test_turn_endpoint_is_post_only) ... ok
+test_unassigned_call_is_rejected (test_server_vk.GatewayTests.test_unassigned_call_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 34 tests in 0.131s
+
+OK

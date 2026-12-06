@@ -1,0 +1,110 @@
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/valid
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/NOCONF
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/pong
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/ready
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/empty
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/one-line
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/incomplete
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/denied
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/expired
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/device
+--- PASS: TestRequestConfigRejectsControlAndMalformedReplies (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/valid (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/NOCONF (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/pong (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/ready (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/empty (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/one-line (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/incomplete (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/denied (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/expired (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/device (0.00s)
+=== RUN   TestReconnectDTLSTURNBadConfigReleasesSession
+--- PASS: TestReconnectDTLSTURNBadConfigReleasesSession (3.18s)
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=1
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=8
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=10
+--- PASS: TestReconnectTCPWrappedDTLSParallelWorkers (4.71s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=1 (1.13s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=8 (1.75s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=10 (1.82s)
+=== RUN   TestStopDuringTURNAllocation
+--- PASS: TestStopDuringTURNAllocation (0.00s)
+=== RUN   TestStopDuringDTLSHandshake
+--- PASS: TestStopDuringDTLSHandshake (0.10s)
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/valid
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/NOCONF
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/pong
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/ready
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/empty
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/one-line
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/incomplete
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/denied
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/expired
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/device
+--- PASS: TestRequestConfigRejectsControlAndMalformedReplies (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/valid (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/NOCONF (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/pong (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/ready (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/empty (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/one-line (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/incomplete (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/denied (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/expired (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/device (0.00s)
+=== RUN   TestReconnectDTLSTURNBadConfigReleasesSession
+--- PASS: TestReconnectDTLSTURNBadConfigReleasesSession (3.17s)
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=1
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=8
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=10
+--- PASS: TestReconnectTCPWrappedDTLSParallelWorkers (4.77s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=1 (1.13s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=8 (1.77s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=10 (1.86s)
+=== RUN   TestStopDuringTURNAllocation
+--- PASS: TestStopDuringTURNAllocation (0.00s)
+=== RUN   TestStopDuringDTLSHandshake
+--- PASS: TestStopDuringDTLSHandshake (0.10s)
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/valid
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/NOCONF
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/pong
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/ready
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/empty
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/one-line
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/incomplete
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/denied
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/expired
+=== RUN   TestRequestConfigRejectsControlAndMalformedReplies/device
+--- PASS: TestRequestConfigRejectsControlAndMalformedReplies (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/valid (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/NOCONF (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/pong (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/ready (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/empty (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/one-line (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/incomplete (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/denied (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/expired (0.00s)
+    --- PASS: TestRequestConfigRejectsControlAndMalformedReplies/device (0.00s)
+=== RUN   TestReconnectDTLSTURNBadConfigReleasesSession
+--- PASS: TestReconnectDTLSTURNBadConfigReleasesSession (3.23s)
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=1
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=8
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=10
+--- PASS: TestReconnectTCPWrappedDTLSParallelWorkers (6.15s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=1 (1.20s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=8 (2.33s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=10 (2.61s)
+=== RUN   TestStopDuringTURNAllocation
+--- PASS: TestStopDuringTURNAllocation (0.00s)
+=== RUN   TestStopDuringDTLSHandshake
+--- PASS: TestStopDuringDTLSHandshake (0.10s)
+PASS
+ok  	wg-turn-client	26.605s

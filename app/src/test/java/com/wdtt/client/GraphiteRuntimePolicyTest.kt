@@ -26,4 +26,22 @@ class GraphiteRuntimePolicyTest {
         assertEquals(listOf("a"),retainedGraphiteCalls("a,b",emptySet(),0))
         assertEquals(10,retainedGraphiteCalls((1..20).joinToString(","),emptySet(),100).size)
     }
+
+    @Test fun explicitSubscriptionSurvivesAdministratorStart(){
+        assertFalse(graphiteUsesAdminVpn("admin","subscription"))
+        assertTrue(graphiteUsesAdminVpn("admin","admin"))
+        assertFalse(graphiteUsesAdminVpn("user","subscription"))
+        assertFalse(graphiteUsesAdminVpn("user","admin"))
+    }
+    @Test fun invalidStartProfileFailsClosed(){
+        for(pair in listOf("" to "admin","unknown" to "subscription","admin" to "invalid")){
+            try{graphiteUsesAdminVpn(pair.first,pair.second);fail("Invalid profile accepted")}catch(expected:IllegalArgumentException){}
+        }
+    }
+    @Test fun administratorKeepsVpnAndAdminTabs(){
+        assertEquals(listOf("VPN","Маршруты","Настройки","Админка"),graphiteTabs(true))
+    }
+    @Test fun subscriberKeepsSimpleVpnTabs(){
+        assertEquals(listOf("VPN","Маршруты","Настройки"),graphiteTabs(false))
+    }
 }

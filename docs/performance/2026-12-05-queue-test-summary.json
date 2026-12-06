@@ -1,0 +1,12 @@
+{
+  "seed_pass": 24576,
+  "seed_fail": 0,
+  "test_pass": 24620,
+  "failed": [],
+  "order_seed_scenarios": 8192,
+  "combined_seed_scenarios": 32768,
+  "python_tests": 58,
+  "qos_default": false,
+  "secondary_vps_used": false,
+  "new_vk_calls": 0
+}

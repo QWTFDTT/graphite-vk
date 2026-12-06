@@ -87,6 +87,7 @@ type WorkerSlot struct {
 }
 
 type Dispatcher struct {
+	prioIndex     int // independent cursor: ACK fairness must not depend on bulk traffic
 	localConn     net.PacketConn
 	tunFile       *os.File // не nil в -mode rawtun: сырые IP-пакеты вместо локального WG-loopback
 	ready         chan struct{}
@@ -179,18 +180,24 @@ func (d *Dispatcher) Register(w *WorkerSlot) {
 	log.Printf("[ДИСП] Воркер #%d зарегистрирован (всего: %d)", w.ID, count)
 }
 
+// Unregister is idempotent: writer retirement and session cleanup can both call it.
 func (d *Dispatcher) Unregister(slot *WorkerSlot) {
 	d.mu.Lock()
+	found := false
 	for i, w := range d.workers {
 		if w == slot {
 			d.workers = append(d.workers[:i], d.workers[i+1:]...)
+			found = true
 			break
 		}
 	}
+	if !found {
+		d.mu.Unlock()
+		return
+	}
 	remaining := len(d.workers)
-	// Подстраховка: если текущий rrIndex вылез за границу после удаления
 	if d.rrIndex >= remaining && remaining > 0 {
-		d.rrIndex = d.rrIndex % remaining
+		d.rrIndex %= remaining
 	}
 	d.rrCount = 0
 	d.mu.Unlock()
@@ -308,24 +315,7 @@ func (d *Dispatcher) readLoop() {
 		// фолбэком на любой другой worker, чтобы не застревать за большим
 		// chunk'ом данных на текущем relay.
 		if pktSize <= prioThreshold {
-			idx := d.rrIndex % nw
-			sentPrio := false
-			select {
-			case d.workers[idx].PrioCh <- pkt:
-				sentPrio = true
-			default:
-				for i := 1; i < nw; i++ {
-					alt := (idx + i) % nw
-					select {
-					case d.workers[alt].PrioCh <- pkt:
-						sentPrio = true
-					default:
-					}
-					if sentPrio {
-						break
-					}
-				}
-			}
+			sentPrio := d.tryPriorityLocked(pkt)
 			if sentPrio {
 				if d.tunFile != nil {
 					atomic.AddUint64(&d.tunSentCount, 1)
@@ -451,4 +441,26 @@ func (d *Dispatcher) writeLoop() {
 			putPktBuf(pkt)
 		}
 	}
+}
+
+// tryPriorityLocked retains caller ownership on failure. Caller holds d.mu.
+// tryPriorityLocked queues pkt on exactly one healthy priority path.
+// Caller holds d.mu; false leaves packet ownership with the caller for bulk fallback.
+// Its independent cursor prevents ACKs from depending on bulk chunk rotation.
+func (d *Dispatcher) tryPriorityLocked(pkt []byte) bool {
+	nw := len(d.workers)
+	if nw == 0 {
+		return false
+	}
+	start := d.prioIndex % nw
+	for offset := 0; offset < nw; offset++ {
+		index := (start + offset) % nw
+		select {
+		case d.workers[index].PrioCh <- pkt:
+			d.prioIndex = (index + 1) % nw
+			return true
+		default:
+		}
+	}
+	return false
 }

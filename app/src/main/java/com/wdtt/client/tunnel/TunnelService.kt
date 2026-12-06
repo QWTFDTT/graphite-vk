@@ -48,8 +48,8 @@ class TunnelService : Service() {
     private var wakeGraceUntilMs = 0L
     private var screenOffAtMs = 0L
     private var deviceWasInteractive = true
-    private val activeNetworks = mutableSetOf<Network>()
-    private val networkFingerprints = mutableMapOf<Network, String>()
+    private val activeNetworks: MutableSet<Network> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val networkFingerprints = java.util.concurrent.ConcurrentHashMap<Network, String>()
     private var lastUnderlyingFingerprint = ""
     private var isTunnelPaused = false
     private var recoveringFromNetworkLoss = false
@@ -409,7 +409,7 @@ class TunnelService : Service() {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
             
-        connectivityManager?.registerNetworkCallback(request, networkCallback!!)
+        connectivityManager?.registerNetworkCallback(request, networkCallback!!, android.os.Handler(mainLooper))
         wasOnWifi = isUnderlyingWifiPresent()
     }
 
@@ -471,6 +471,7 @@ class TunnelService : Service() {
         if (fingerprint.isEmpty()) return
         if (lastUnderlyingFingerprint.isEmpty()) {
             lastUnderlyingFingerprint = fingerprint
+            if (recoveringFromNetworkLoss) scheduleNetworkReturnRecovery()
             return
         }
         if (fingerprint == lastUnderlyingFingerprint) return
@@ -508,8 +509,9 @@ class TunnelService : Service() {
             if (!TunnelManager.running.value || isTunnelPaused) return@launch
             TunnelManager.addNetworkLog("[СЕТЬ] Сеть появилась. Ждём подтверждения и стабилизации.")
             delay(5_000)
-            val validationDeadline = System.currentTimeMillis() + 25_000L
-            while (!hasValidatedUnderlyingNetwork() && System.currentTimeMillis() < validationDeadline) {
+            // A captive portal or delayed cellular validation can take minutes.
+            // Wait cancellably until validation, stop or another network event.
+            while (!hasValidatedUnderlyingNetwork()) {
                 if (!TunnelManager.running.value || isTunnelPaused) return@launch
                 delay(1_000)
             }
@@ -526,8 +528,9 @@ class TunnelService : Service() {
             if (!TunnelManager.running.value || isTunnelPaused) return@launch
             TunnelManager.addNetworkLog("[СЕТЬ] Сеть изменилась. Ждём стабилизации и переподключаемся.")
             delay(4_000)
-            if (!TunnelManager.running.value || isTunnelPaused ||
-                System.currentTimeMillis() < wakeGraceUntilMs || !hasValidatedUnderlyingNetwork()) return@launch
+            while (TunnelManager.running.value && !isTunnelPaused &&
+                (!hasValidatedUnderlyingNetwork() || System.currentTimeMillis() < wakeGraceUntilMs)) delay(1000)
+            if (!TunnelManager.running.value || isTunnelPaused) return@launch
             performNetworkRecovery("смена сети")
         }
     }
@@ -770,9 +773,10 @@ class TunnelService : Service() {
         )
 
         return NotificationCompat.Builder(this, TUNNEL_NOTIFICATION_CHANNEL_ID)
-            .setContentTitle("qWDTT")
+            .setContentTitle("Graphite VPN")
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_stat_connected)
+            .setColor(android.graphics.Color.rgb(70, 161, 113))
             .setOngoing(true)
             .setLocalOnly(true)
             .setContentIntent(openIntent)

@@ -1041,7 +1041,7 @@ object VkAuthWebViewManager {
             VkAuthScreenMode.TOKEN -> "Получаем доступ VK API…"
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(com.wdtt.client.R.drawable.ic_stat_connected)
             .setContentTitle("Требуется вход в VK")
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

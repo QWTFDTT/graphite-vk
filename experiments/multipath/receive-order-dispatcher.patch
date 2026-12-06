@@ -1,0 +1,89 @@
+--- a/go_client/dispatcher.go
++++ b/go_client/dispatcher.go
+@@ -402,53 +402,50 @@
+ 
+ func (d *Dispatcher) writeLoop() {
+ 	defer d.wg.Done()
+-
+ 	select {
+ 	case <-d.ctx.Done():
+ 		return
+ 	case <-d.ready:
+ 	}
+-
++	deliver := func(pkt []byte) {
++		defer putPktBuf(pkt)
++		if d.tunFile != nil {
++			d.tunFile.Write(pkt)
++			d.stats.TotalBytesDown.Add(int64(len(pkt)))
++			return
++		}
++		addr := d.clientAddr.Load()
++		if addr == nil {
++			return
++		}
++		d.localConn.WriteTo(pkt, *addr)
++		d.stats.TotalBytesDown.Add(int64(len(pkt)))
++	}
++	var order *wgOrderBuffer
++	var ticks <-chan time.Time
++	delays := map[string]time.Duration{"8": 8 * time.Millisecond, "20": 20 * time.Millisecond, "40": 40 * time.Millisecond}
++	if delay := delays[os.Getenv("GRAPHITE_WG_ORDER_MS")]; delay > 0 && d.tunFile == nil {
++		order = newWGOrderBuffer(delay)
++		timer := time.NewTicker(2 * time.Millisecond)
++		defer timer.Stop()
++		ticks = timer.C
++		defer func() {
++			order.close(putPktBuf)
++			log.Printf("[ORDER] queued=%d expired=%d late=%d capped=%d", order.queued, order.expired, order.late, order.capped)
++		}()
++	}
+ 	for {
+ 		select {
+ 		case <-d.ctx.Done():
+ 			return
++		case now := <-ticks:
++			order.tick(now, deliver)
+ 		case pkt := <-d.ReturnCh:
+-			if d.tunFile != nil {
+-				if atomic.CompareAndSwapUint32(&d.firstPktDown, 0, 1) {
+-					log.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно в TUN (%d байт)", len(pkt))
+-				}
+-				if _, err := d.tunFile.Write(pkt); err != nil {
+-					if d.ctx.Err() != nil {
+-						putPktBuf(pkt)
+-						return
+-					}
+-					if atomic.CompareAndSwapUint32(&d.firstWriteErr, 0, 1) {
+-						rawDiagf("writeLoop: первая ошибка записи в tunFile: %v", err)
+-					}
+-				}
+-				d.stats.TotalBytesDown.Add(int64(len(pkt)))
+-				putPktBuf(pkt)
+-				continue
+-			}
+-
+-			addrPtr := d.clientAddr.Load()
+-			if addrPtr == nil {
+-				putPktBuf(pkt)
+-				continue
++			if order != nil {
++				order.push(pkt, time.Now(), deliver)
++			} else {
++				deliver(pkt)
+ 			}
+-			addr := *addrPtr
+-			if atomic.CompareAndSwapUint32(&d.firstPktDown, 0, 1) {
+-				log.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно локальному WireGuard (%d байт) на адрес %s", len(pkt), addr.String())
+-			}
+-			if _, err := d.localConn.WriteTo(pkt, addr); err != nil {
+-				if d.ctx.Err() != nil {
+-					putPktBuf(pkt)
+-					return
+-				}
+-			}
+-			d.stats.TotalBytesDown.Add(int64(len(pkt)))
+-			putPktBuf(pkt)
+ 		}
+ 	}
+ }

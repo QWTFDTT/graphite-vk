@@ -3,15 +3,31 @@
 set -euo pipefail
 umask 077
 [ "$(id -u)" = 0 ] || { echo 'Root required'; exit 1; }
-[ -S /run/wdtt/admin.sock ] || { echo 'Compatible WDTT admin socket not found'; exit 1; }
+backend=socket
+if [ ! -S /run/wdtt/admin.sock ]; then
+ [ -s /etc/wdtt/admin.token ] && [ -s /etc/wdtt/admin.crt ] && ss -H -ltn 'sport = :56004' | grep -q '127.0.0.1:56004' || { echo 'Compatible local backend not found'; exit 1; }
+ backend=https
+fi
 command -v python3 >/dev/null
 command -v openssl >/dev/null
 [ -f "${1:-}" ] || { echo 'Gateway source missing'; exit 1; }
+broker_source="$(dirname "$1")/graphite_vk.py"
+[ -f "$broker_source" ] || { echo 'VK broker source missing'; exit 1; }
+python3 -m py_compile "$1" "$broker_source"
 if ss -H -ltn 'sport = :56002' | grep -q .; then
  systemctl is-active --quiet graphite-control.service || { echo 'TCP 56002 is occupied by another service'; exit 1; }
 fi
 install -d -m 700 /etc/graphite-control
 install -d -m 755 /usr/local/lib/graphite-control
+if [ "$backend" = https ]; then
+ printf 'GRAPHITE_NATIVE_HTTPS=1\n' > /etc/graphite-control/backend.env
+ # Preserve existing public identity across repeated installations.
+ for name in admin.token admin.crt admin.key; do
+  [ -f /etc/graphite-control/"$name" ] || install -m 600 /etc/wdtt/"$name" /etc/graphite-control/"$name"
+ done
+else
+ printf 'GRAPHITE_NATIVE_HTTPS=0\n' > /etc/graphite-control/backend.env
+fi
 if [ ! -f /etc/graphite-control/admin.token ]; then openssl rand -hex 32 > /etc/graphite-control/admin.token; fi
 if [ ! -f /etc/graphite-control/admin.crt ] || [ ! -f /etc/graphite-control/admin.key ]; then
  openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj '/CN=Graphite local control' -keyout /etc/graphite-control/admin.key -out /etc/graphite-control/admin.crt >/dev/null 2>&1
@@ -20,6 +36,7 @@ chmod 600 /etc/graphite-control/admin.*
 python3 -m py_compile "$1"
 # Keep one previous control-plane binary; the VPN itself is not changed.
 [ ! -f /usr/local/lib/graphite-control/server.py ] || cp -a /usr/local/lib/graphite-control/server.py /usr/local/lib/graphite-control/server.py.previous
+install -m 600 "$broker_source" /usr/local/lib/graphite-control/graphite_vk.py
 install -m 600 "$1" /usr/local/lib/graphite-control/server.py
 cat > /etc/systemd/system/graphite-control.service <<'UNIT'
 [Unit]
@@ -30,6 +47,7 @@ Wants=network-online.target
 Type=simple
 User=root
 UMask=0077
+EnvironmentFile=/etc/graphite-control/backend.env
 ExecStart=/usr/bin/python3 /usr/local/lib/graphite-control/server.py
 Restart=on-failure
 RestartSec=3
