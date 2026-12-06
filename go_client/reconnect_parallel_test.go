@@ -121,6 +121,7 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	serverCtx, serverCancel := context.WithCancel(context.Background())
+	serverClosed := make(chan struct{}, 256)
 	var serverConnections sync.Map
 	var serverWG sync.WaitGroup
 	serverWG.Add(1)
@@ -155,6 +156,7 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 				if _, err = c.Write([]byte(reconnectTestConfig)); err != nil {
 					return
 				}
+				defer func() { c.Close(); serverClosed <- struct{}{} }()
 				// Read actual post-config application traffic, then echo it.
 				for {
 					n, err = c.Read(b)
@@ -246,6 +248,14 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 					case <-done:
 					case <-time.After(2 * time.Second):
 						t.Fatal("STOP leaked DTLS/TCP worker")
+					}
+				}
+				// Closing must reach the peer, not merely discard local pipe data.
+				for id := 0; id < workers; id++ {
+					select {
+					case <-serverClosed:
+					case <-time.After(time.Second):
+						t.Fatal("STOP lost DTLS close_notify: server kept old relay session")
 					}
 				}
 				d.Shutdown()

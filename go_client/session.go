@@ -107,6 +107,33 @@ func (c *obfsDirectConn) SetDeadline(t time.Time) error      { return c.relay.Se
 func (c *obfsDirectConn) SetReadDeadline(t time.Time) error  { return c.relay.SetReadDeadline(t) }
 func (c *obfsDirectConn) SetWriteDeadline(t time.Time) error { return c.relay.SetWriteDeadline(t) }
 
+// DTLS must write through to TURN synchronously. The former asynchronous
+// pipe acknowledged close_notify before it was sent; STOP closed the pipe and
+// relay first, leaving a live server session at a relay address TURN can reuse.
+type obfsPacketConn struct{ *obfsDirectConn }
+
+func (c *obfsPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	n, err := c.Read(p)
+	return n, c.peer, err
+}
+func (c *obfsPacketConn) WriteTo(p []byte, _ net.Addr) (int, error) {
+	return c.Write(p)
+}
+
+// TURN deallocation can otherwise overtake delivery/processing of the last
+// UDP close alert. Keep the allocation alive for a bounded drain interval;
+// all workers retire concurrently, not one interval per worker in series.
+type drainingPacketConn struct {
+	net.PacketConn
+	once     sync.Once
+	closeErr error
+}
+
+func (c *drainingPacketConn) Close() error {
+	c.once.Do(func() { time.Sleep(100 * time.Millisecond); c.closeErr = c.PacketConn.Close() })
+	return c.closeErr
+}
+
 // handshakeSem ограничивает одновременные DTLS-рукопожатия. Было 3: на
 // 18+ потоках рукопожатия шли тройками, а одно зависшее держало слот до
 // таймаута. Рукопожатие — несколько пакетов через VK и одна ECDSA-подпись,
@@ -162,8 +189,6 @@ func RunSession(
 		}
 	}()
 	configDelivered := false
-	var firstWrapUp uint32
-	var firstWrapDown uint32
 	var firstWireWrite uint32
 	var firstWireRead uint32
 
@@ -278,7 +303,6 @@ func RunSession(
 	useWrap := len(tp.WrapKey) == wrapKeyLen
 
 	var activeConn net.Conn
-	var relayWg sync.WaitGroup
 
 	if useWrap && (tp.NoDTLS || tp.RawMode) {
 		// ─── Прямой режим: RTP-obfs AEAD прямо поверх TURN relay, без DTLS ───
@@ -299,103 +323,22 @@ func RunSession(
 		}
 		log.Printf("[ВОРКЕР #%d] [ПРЯМОЙ] Без DTLS, только RTP-obfs AEAD ✓", sessionID)
 	} else {
-		// ─── Классический режим: DTLS поверх RTP-obfs (обратная совместимость) ───
-		pipeA, pipeB := connutil.AsyncPacketPipe()
-		defer pipeA.Close()
-		defer pipeB.Close()
-
-		var dtlsObfsCfg *ObfsConfig
-		var obfsWriteState *ObfsState
+		// DTLS writes (including close_notify) reach TURN before Close returns.
+		// No queued bridge packets or relay goroutines survive a session.
+		var packetConn net.PacketConn = relay
 		if useWrap {
-			dtlsObfsCfg, err = NewObfsConfig(tp.ObfsMode)
-			if err != nil {
-				return false, fmt.Errorf("RTP-obfs config: %w", err)
+			cfg, cfgErr := NewObfsConfig(tp.ObfsMode)
+			if cfgErr != nil {
+				return false, fmt.Errorf("RTP-obfs config: %w", cfgErr)
 			}
-			obfsWriteState, err = NewObfsState()
-			if err != nil {
-				return false, fmt.Errorf("RTP-obfs state: %w", err)
+			state, stateErr := NewObfsState()
+			if stateErr != nil {
+				return false, fmt.Errorf("RTP-obfs state: %w", stateErr)
 			}
+			packetConn = &obfsPacketConn{&obfsDirectConn{
+				relay: relay, peer: peer, wrapKey: tp.WrapKey, cfg: cfg, writeState: state,
+			}}
 		}
-
-		relayWg.Add(2)
-		stopRelay := context.AfterFunc(sessCtx, func() {
-			// Closing is irreversible. A one-shot expired deadline could be
-			// overwritten by a concurrent reader setting its next 30min read.
-			_ = pipeA.Close()
-			_ = relay.Close()
-		})
-		defer stopRelay()
-
-		// relay → pipeA (UNWRAP: strip RTP header + decrypt)
-		go func() {
-			defer relayWg.Done()
-			defer sessCancel()
-			// Max incoming: RTP header (12) + AEAD tag (16) + padding.
-			readBufLen := readBufSize + 80
-			buf := make([]byte, readBufLen)
-			plain := make([]byte, readBufSize)
-			var replay replayWindow
-			for {
-				n, _, readErr := relay.ReadFrom(buf)
-				if readErr != nil {
-					return
-				}
-				payload := buf[:n]
-				if useWrap {
-					if !obfsIsRTPPacket(payload) {
-						log.Printf("[СЕССИЯ #%d] OBFS unwrap: unexpected packet (n=%d)", sessionID, n)
-						continue
-					}
-					m, wrapErr := obfsUnwrapPacket(tp.WrapKey, payload, plain)
-					if wrapErr != nil {
-						log.Printf("[СЕССИЯ #%d] OBFS unwrap: %v (n=%d)", sessionID, wrapErr, n)
-						continue
-					}
-					if !replay.accept(payload) {
-						continue
-					}
-					payload = plain[:m]
-				}
-				if atomic.CompareAndSwapUint32(&firstWrapUp, 0, 1) {
-					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно расшифрован/получен ПЕРВЫЙ пакет от TURN Relay (%d байт)", sessionID, len(payload))
-				}
-				if _, writeErr := pipeA.WriteTo(payload, peer); writeErr != nil {
-					return
-				}
-			}
-		}()
-
-		// pipeA → relay (WRAP: add RTP header + encrypt)
-		go func() {
-			defer relayWg.Done()
-			defer sessCancel()
-			b := make([]byte, readBufSize)
-			var wire []byte // owned by this single writer goroutine
-			for {
-				n, _, readErr := pipeA.ReadFrom(b)
-				if readErr != nil {
-					return
-				}
-				out := b[:n]
-				if useWrap {
-					if dtlsObfsCfg != nil && obfsWriteState != nil {
-						wrapped, wrapErr := obfsWrapPacketInto(wire, tp.WrapKey, out, dtlsObfsCfg, obfsWriteState)
-						if wrapErr != nil {
-							log.Printf("[СЕССИЯ #%d] OBFS wrap: %v", sessionID, wrapErr)
-							return
-						}
-						wire = wrapped
-						out = wrapped
-					}
-				}
-				if atomic.CompareAndSwapUint32(&firstWrapDown, 0, 1) {
-					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно зашифрован/отправлен ПЕРВЫЙ пакет на TURN Relay (%d байт)", sessionID, len(out))
-				}
-				if _, writeErr := relay.WriteTo(out, peer); writeErr != nil {
-					return
-				}
-			}
-		}()
 
 		// DTLS с поддержкой Connection ID (без SNI)
 		cert, err := selfsign.GenerateSelfSigned()
@@ -421,7 +364,7 @@ func RunSession(
 			// No ServerName (SNI) — less detectable by DPI
 		}
 
-		dtlsConn, err := dtls.Client(pipeB, peer, dtlsCfg)
+		dtlsConn, err := dtls.Client(&drainingPacketConn{PacketConn: packetConn}, peer, dtlsCfg)
 		if err != nil {
 			<-handshakeSem
 			return false, fmt.Errorf("DTLS клиент: %w", err)
@@ -693,7 +636,6 @@ func RunSession(
 
 	proxyWg.Wait()
 	sessCancel()
-	relayWg.Wait()
 	sessionWg.Wait()
 	log.Printf("[СЕССИЯ #%d] Завершена", sessionID)
 	select {

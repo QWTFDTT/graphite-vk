@@ -127,10 +127,12 @@ func TestReconnectDTLSTURNBadConfigReleasesSession(t *testing.T) {
 				case <-quit.Done():
 					return
 				}
+				// Timestamp before Write: a synchronous client can receive and
+				// close before the writer goroutine is scheduled again.
+				responseWrites <- time.Now()
 				if _, e := c.Write([]byte(reply)); e != nil {
 					return
 				}
-				responseWrites <- time.Now()
 				// Wait for the client to close instead of inducing an EOF to hide a leak.
 				c.Read(buf)
 			}(c)

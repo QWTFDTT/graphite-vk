@@ -4,6 +4,8 @@ Package: `net.graphite.vk`, version code 11. Uses the original release certifica
 
 ## Fixed
 
+- Root reconnect failure: the asynchronous DTLS-to-TURN pipe could acknowledge `close_notify` locally and discard it during STOP. The server then retained the previous session at an address that TURN could immediately reuse. Persistent sessions now write DTLS packets directly through the RTP wrapper to TURN synchronously, so the DTLS close reaches the peer before relay deallocation. This also removes two bridge goroutines and their packet queue per DTLS worker.
+
 - Startup recognizes the native DTLS-success message. The UI no longer aborts DTLS after 10 seconds while native DTLS is allowed 20 seconds.
 - Parallel worker progress cannot rewind a completed startup step, clear an error, or repeatedly reset a timeout.
 - Transport worker count is not treated as proof that Android WireGuard is ready. Connection success follows application of a valid configuration (or the appropriate SOCKS/RAW-ready event).
