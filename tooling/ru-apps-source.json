@@ -1,0 +1,9 @@
+{
+  "source_repository": "https://github.com/roscomvpn/custom-category",
+  "source_commit": "87a68c02cd7300eb05bff7df1bd6538165775038",
+  "source_path": "mihomo/ru-apps.yaml",
+  "source_blob_sha1": "7ed3b56895cf3344c4a949abb4ef84dba888e380",
+  "routing_reference": "https://github.com/hydraponique/roscomvpn-routing/blob/c62158d7ec24dbddc7d7eeffd6b268cd5c9051df/MIHOMO/default.yaml",
+  "package_count": 303,
+  "scope": "Exact application package identifiers only; no imported scripts, broad GeoIP bypass, blocking rules or browser exclusion."
+}

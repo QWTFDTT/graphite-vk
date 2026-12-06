@@ -149,6 +149,9 @@ class SettingsStore(context: Context) {
         private val SPLIT_TUNNEL_WHITELIST_MIGRATED = booleanPreferencesKey("split_tunnel_whitelist_migrated")
         /** Обход VPN: IP/CIDR/wildcard/домены, по одному на строку. */
         private val BYPASS_ROUTES = stringPreferencesKey("bypass_routes")
+        private val RU_APPS_DIRECT = booleanPreferencesKey("ru_apps_direct")
+        private val RU_APPS_PRESET_MIGRATED = booleanPreferencesKey("ru_apps_preset_migrated")
+        private val RU_APPS_FORCE_VPN = stringPreferencesKey("ru_apps_force_vpn")
 
         // ═══ Theme Mode ═══
         private val THEME_MODE = stringPreferencesKey("theme_mode") // "system", "light", "dark"
@@ -463,6 +466,8 @@ class SettingsStore(context: Context) {
 
     // ═══ VPN Exclusions Mode ═══
     val isWhitelist: Flow<Boolean> = dataStore.data.map { it[IS_WHITELIST] ?: false }
+    val ruAppsDirect: Flow<Boolean> = dataStore.data.map { it[RU_APPS_DIRECT] ?: true }
+    val ruAppsForceVpn: Flow<String> = dataStore.data.map { it[RU_APPS_FORCE_VPN] ?: "" }
     val bypassRoutes: Flow<String> = dataStore.data.map { it[BYPASS_ROUTES] ?: "" }
 
     // ═══ Theme Mode ═══
@@ -855,6 +860,50 @@ class SettingsStore(context: Context) {
                 prefs[CAPTCHA_SOLVE_METHOD] = method
             }
         }
+    }
+
+    suspend fun saveRuAppsDirect(enabled: Boolean) {
+        dataStore.edit { it[RU_APPS_DIRECT] = enabled }
+    }
+
+    /** Atomic read/modify/write: preset, manual exceptions and mode cannot race. */
+    suspend fun toggleRoutingApp(pkg: String) {
+        dataStore.edit { prefs ->
+            val next = GraphiteAppRoutingPolicy.toggle(
+                GraphiteAppRoutingPolicy.parse(prefs[EXCLUDED_APPS] ?: ""), prefs[IS_WHITELIST] ?: false,
+                prefs[RU_APPS_DIRECT] ?: true, GraphiteAppRoutingPolicy.parse(prefs[RU_APPS_FORCE_VPN] ?: ""), pkg
+            )
+            prefs[EXCLUDED_APPS] = next.selected.sorted().joinToString(",")
+            prefs[RU_APPS_FORCE_VPN] = next.forcedVpn.sorted().joinToString(",")
+            prefs[SPLIT_TUNNEL_WHITELIST_MIGRATED] = true
+        }
+    }
+
+    suspend fun migrateRuAppPreset() {
+        dataStore.edit { prefs ->
+            if (prefs[RU_APPS_PRESET_MIGRATED] == true) return@edit
+            val oldRoutes = prefs[BYPASS_ROUTES] ?: ""
+            if (GraphiteRfRules.isEnabled(oldRoutes)) {
+                prefs[BYPASS_ROUTES] = GraphiteRfRules.apply(oldRoutes, false)
+            }
+            // A previously saved explicit setting is never overwritten on later launches.
+            if (prefs[RU_APPS_DIRECT] == null) prefs[RU_APPS_DIRECT] = true
+            prefs[RU_APPS_PRESET_MIGRATED] = true
+        }
+    }
+
+    suspend fun appRoutingPlan(transport: Set<String>, forceFullTunnel: Boolean = false): GraphiteAppRoutePlan {
+        migrateRuAppPreset()
+        migrateLegacyWhitelistMode()
+        val prefs = dataStore.data.first()
+        val installed = appContext.packageManager.getInstalledApplications(0).map { it.packageName }.toSet()
+        return if (forceFullTunnel) {
+            GraphiteAppRoutingPolicy.plan(emptySet(), false, false, emptySet(), transport, installed)
+        } else GraphiteAppRoutingPolicy.plan(
+            GraphiteAppRoutingPolicy.parse(prefs[EXCLUDED_APPS] ?: ""), prefs[IS_WHITELIST] ?: false,
+            prefs[RU_APPS_DIRECT] ?: true, GraphiteAppRoutingPolicy.parse(prefs[RU_APPS_FORCE_VPN] ?: ""),
+            transport, installed
+        )
     }
 
     suspend fun saveBypassRoutes(raw: String) {

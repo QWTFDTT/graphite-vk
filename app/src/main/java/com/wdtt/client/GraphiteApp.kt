@@ -305,16 +305,37 @@ private fun RoutingPage(store:SettingsStore) {
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
     val raw by store.excludedApps.collectAsStateWithLifecycle("")
     val whitelist by store.isWhitelist.collectAsStateWithLifecycle(false)
-    val routes by store.bypassRoutes.collectAsStateWithLifecycle("")
+    val builtIn by store.ruAppsDirect.collectAsStateWithLifecycle(true)
+    val forcedRaw by store.ruAppsForceVpn.collectAsStateWithLifecycle("")
     val running by TunnelManager.running.collectAsStateWithLifecycle()
     val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
-    val locked=running||connecting
-    val selected=remember(raw){raw.split(',').filter{it.isNotBlank()}.toSet()}
+    val reconnecting by TunnelManager.isReconnecting.collectAsStateWithLifecycle()
+    val busy=connecting||reconnecting
+    val manual=remember(raw){GraphiteAppRoutingPolicy.parse(raw)}
+    val forced=remember(forcedRaw){GraphiteAppRoutingPolicy.parse(forcedRaw)}
+    val transport=remember(ctx.packageName){setOf(ctx.packageName,"com.vkontakte.android","com.vk.calls")}
+    val selected=remember(manual,whitelist,builtIn,forced,transport){
+        if(whitelist)manual-transport else GraphiteAppRoutingPolicy.directPackages(manual,builtIn,forced,transport)
+    }
     var query by rememberSaveable{mutableStateOf("")}
     var showSystem by rememberSaveable{mutableStateOf(false)}
+    var saving by remember{mutableStateOf(false)}
+    var pending by rememberSaveable{mutableStateOf(false)}
+    var hint by remember{mutableStateOf<String?>(null)}
     var apps by remember{mutableStateOf<List<GraphiteAppItem>>(emptyList())}
     var loading by remember{mutableStateOf(true)}
+    fun saveRouting(change:suspend ()->Unit) {
+        scope.launch {
+            saving=true;hint=null
+            try { routingMutex.withLock { change() };pending=running;hint=if(running)"Сохранено. Нажмите «Применить и переподключить»." else "Сохранено — применится при подключении" }
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){hint="Не удалось сохранить: ${e.message}"}
+            finally{saving=false}
+        }
+    }
     LaunchedEffect(Unit) {
+        store.migrateRuAppPreset()
+        store.migrateLegacyWhitelistMode()
         apps=withContext(Dispatchers.IO) {
             ctx.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
                 .filter{it.packageName!=ctx.packageName}
@@ -324,29 +345,46 @@ private fun RoutingPage(store:SettingsStore) {
         };loading=false
     }
     val visible=remember(apps,query,showSystem,selected){apps.filter{(showSystem||!it.system||it.pkg in selected)&&(it.name.contains(query,true)||it.pkg.contains(query,true))}.sortedByDescending{it.pkg in selected}}
+    val enabled=!busy&&!saving&&!loading
     Column(Modifier.fillMaxSize().padding(horizontal=24.dp)) {
         Text("Маршрутизация",style=MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(8.dp))
-        Text(if(locked)"Изменения доступны после отключения" else "Выбрано: ${selected.size}",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(16.dp))
+        Text(if(whitelist)"Отмеченные — через VPN, остальные — напрямую" else "Отмеченные приложения — напрямую, остальные — через VPN",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
         GraphitePanel {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Только выбранные",style=MaterialTheme.typography.titleMedium)
-                    Text(if(whitelist)"Выбранные → VK" else "Выбранные → напрямую",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Только выбранные через VPN",style=MaterialTheme.typography.titleMedium)
+                    Text(if(whitelist)"Выберите хотя бы одно приложение" else "Режим исключений из VPN",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked=whitelist,enabled=!locked,onCheckedChange={scope.launch{store.saveExceptionsMode(it)}})
+                Switch(checked=whitelist,enabled=enabled,onCheckedChange={value->saveRouting{store.saveExceptionsMode(value)}})
             }
             HorizontalDivider(Modifier.padding(vertical=8.dp),color=MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Сервисы РФ",style=MaterialTheme.typography.titleMedium)
-                    Text("Банки и госуслуги — напрямую",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Сервисы РФ напрямую",style=MaterialTheme.typography.titleMedium)
+                    Text(if(whitelist)"В этом режиме действует ручной список выше" else "Ozon, WB, банки, Госуслуги • ${apps.count{it.pkg in GraphiteRuApps.packages}} установлено",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked=GraphiteRfRules.isEnabled(routes),enabled=!locked,onCheckedChange={checked->scope.launch{store.saveBypassRoutes(GraphiteRfRules.apply(routes,checked))}})
+                Switch(checked=builtIn,enabled=enabled&&!whitelist,onCheckedChange={value->saveRouting{store.saveRuAppsDirect(value)}})
             }
+            Text("Весь трафик отмеченных приложений идёт без VPN. Снимите отметку, чтобы направить приложение через VPN. Браузеры автоматически не исключаются. Блокировка Android «Без VPN» запрещает прямой доступ.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(12.dp))
+        if(running&&!busy) {
+            Button(enabled=enabled,onClick={scope.launch {
+                saving=true
+                try {
+                    withContext(Dispatchers.IO){store.appRoutingPlan(setOf(ctx.packageName,"com.vkontakte.android","com.vk.calls"))}
+                    BypassRoutes.clearResolveCache()
+                    TunnelManager.reconnectAll("применение маршрутизации",force=true,preserveVpn=false)
+                    pending=false;hint="Переподключение для применения маршрутов…"
+                } catch(e:CancellationException){throw e}
+                catch(e:Exception){hint=e.message?:"Не удалось применить маршруты"}
+                finally{saving=false}
+            }},modifier=Modifier.fillMaxWidth().padding(top=8.dp)) { Text(if(pending)"Применить и переподключить" else "Переподключить с этими маршрутами") }
+        }
+        hint?.let{Text(it,style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(top=8.dp))}
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=8.dp))
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,placeholder={Text("Найти приложение")},leadingIcon={Icon(Icons.Outlined.Search,null)},shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text("Системные",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
@@ -355,22 +393,17 @@ private fun RoutingPage(store:SettingsStore) {
         if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(bottom=16.dp)) {
             items(visible,key={it.pkg}) { app ->
+                val checked=app.pkg in selected
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(if(app.pkg in selected)Color(0xFF272A31) else Color.Transparent)
-                    .clickable(enabled=!locked,role=Role.Checkbox){scope.launch{
-                        routingMutex.withLock {
-                        val current=store.excludedApps.first().split(',').filter{it.isNotBlank()}.toMutableSet()
-                        if(!current.add(app.pkg))current.remove(app.pkg)
-                        store.saveExcludedApps(current.sorted().joinToString(","))
-                        }
-                    }}.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    .background(if(checked)Color(0xFF272A31) else Color.Transparent)
+                    .clickable(enabled=enabled&&app.pkg !in transport,role=Role.Checkbox){saveRouting{store.toggleRoutingApp(app.pkg)}}.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Image(app.icon,null,Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(app.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                        Text(app.pkg,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if(app.pkg in transport) "Транспорт VPN • всегда напрямую" else if(!whitelist&&builtIn&&app.pkg in GraphiteRuApps.packages) { if(checked)"Напрямую • встроенный список" else "Через VPN • ваше исключение" } else app.pkg,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Checkbox(app.pkg in selected,null,enabled=!locked)
+                    Checkbox(checked,null,enabled=enabled&&app.pkg !in transport)
                 }
             }
         }
