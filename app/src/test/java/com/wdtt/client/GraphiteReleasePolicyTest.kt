@@ -22,6 +22,11 @@ class GraphiteReleasePolicyTest {
  @Test fun rejectsEmpty(){assertFalse(isTrustedGraphiteApkUrl(""));assertFalse(isTrustedGraphiteApkUrl(null))}
  @Test fun rejectsTraversal(){assertFalse(isTrustedGraphiteApkUrl(apk.replace("v1.1.1/","../v1.1.1/")))}
  @Test fun rejectsWrongPort(){assertFalse(isTrustedGraphiteApkUrl(apk.replace("github.com/","github.com:8443/")))}
+ @Test fun hotfixIsNewerThanBothBrokenReleases(){
+  assertTrue(isNewerVersion("1.2.8",BuildConfig.VERSION_NAME))
+  assertTrue(isNewerVersion("1.2.9",BuildConfig.VERSION_NAME))
+  assertTrue("APK code must exceed both published build-13 releases",BuildConfig.VERSION_CODE>13)
+ }
  @Test fun sameVersion(){assertFalse(isNewerVersion("1.1.1","v1.1.1"))}
  @Test fun updatesBothOldVersions(){assertTrue(isNewerVersion("1.0.0","v1.1.1"));assertTrue(isNewerVersion("1.1.0","v1.1.1"))}
  @Test fun acceptsRenamedOwnerCaseInsensitive(){assertTrue(isTrustedGraphiteApkUrl(apk.replace("QWTFDTT","qwtfdtt")))}
