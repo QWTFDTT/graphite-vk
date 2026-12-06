@@ -23,6 +23,7 @@ import (
 // ==================== Main ====================
 
 func main() {
+	upgradeCheck := flag.Bool("upgrade-check", false, "validate upgrade arguments without starting services or reading secrets")
 	flag.BoolVar(&graphiteWGMultipath, "wg-multipath", false, "experimental per-device WireGuard multipath relay")
 	listen := flag.String("listen", "0.0.0.0:56000", "DTLS адрес")
 	listenDirect := flag.String("listen-direct", "", "адрес для клиентов без DTLS (RTP-obfs AEAD напрямую); пусто = выключено")
@@ -40,6 +41,13 @@ func main() {
 	botTokenFile := flag.String("bot-token-file", "", "файл Telegram Bot Token")
 	dnsFlag := flag.String("dns", "8.8.8.8", "DNS серверы для клиентов")
 	flag.Parse()
+	if *upgradeCheck {
+		if flag.NArg() != 0 {
+			os.Exit(2)
+		}
+		fmt.Println(`{"family":"graphite-subscription-v1","revision":"1.2.8","worker_generation":true}`)
+		return
+	}
 	dns = *dnsFlag
 	mainPasswordValue, err := loadOptionalSecret(*mainPass, *mainPassFile)
 	if err != nil {

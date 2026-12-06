@@ -1,0 +1,6 @@
+=== RUN   TestHandlerRestoresAll32WorkersWithoutWaitingForOldCleanup
+    recovery_handler_test.go:78: round 2 slot 3 restoration stopped at two spare slots: "DENIED:worker_limit" <nil>
+--- FAIL: TestHandlerRestoresAll32WorkersWithoutWaitingForOldCleanup (0.06s)
+FAIL
+FAIL	wg-turn-client/server	0.076s
+FAIL

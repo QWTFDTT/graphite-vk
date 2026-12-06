@@ -56,6 +56,7 @@ fun GraphiteAdminPage() {
     val cfg=remember{GraphiteConfig.get(ctx)}
     val activeId by cfg.activeServerId.collectAsStateWithLifecycle()
     var selected by remember{mutableStateOf<ManagedServer?>(null)}
+    var serverUpdating by remember{mutableStateOf(false)}
     var wizard by remember{mutableStateOf(false)};var inspected by remember{mutableStateOf<GraphiteServerState?>(null)}
     var busy by remember{mutableStateOf(false)};var status by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
     var vkSaved by remember{mutableStateOf(false)}
@@ -106,13 +107,14 @@ fun GraphiteAdminPage() {
             Text(selected?.name?.ifBlank{selected?.ip.orEmpty()}?:"Подключите VPS",style=MaterialTheme.typography.titleLarge)
             Text(if(selected?.adminApiToken?.isNotBlank()==true)"Защищённое управление · HTTPS" else "IP, SSH-логин, порт и пароль — один раз",style=MaterialTheme.typography.bodyMedium)
             if(servers.size>1)servers.forEach{s->
-                TextButton(enabled=!busy,onClick={cfg.selectServer(s.id)}){Text((if(s.id==selected?.id)"✓ " else "")+s.name.ifBlank{s.ip})}
+                TextButton(enabled=!busy&&!serverUpdating,onClick={cfg.selectServer(s.id)}){Text((if(s.id==selected?.id)"✓ " else "")+s.name.ifBlank{s.ip})}
             }
-            OutlinedButton(onClick={wizard=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.Dns,null);Spacer(Modifier.width(8.dp));Text(if(selected==null)"Подключить сервер" else "Проверить / другой сервер")}
+            OutlinedButton(onClick={wizard=true},enabled=!busy&&!serverUpdating,modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.Dns,null);Spacer(Modifier.width(8.dp));Text(if(selected==null)"Подключить сервер" else "Проверить / другой сервер")}
         }}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(status.isNotBlank())Text(status)
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
+        selected?.let{GraphiteServerUpdateCard(it,disabled=busy||vkBusy,onBusyChange={serverUpdating=it})}
         val server=selected
         if(server!=null&&server.adminApiToken.isNotBlank()&&server.adminCertPin.isNotBlank()) {
             Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface){
@@ -197,7 +199,8 @@ internal fun GraphiteServerWizard(existing:ManagedServer?,onDismiss:()->Unit,onC
     var trust by remember{mutableStateOf<String?>(null)};var confirmUpgrade by remember{mutableStateOf(false)};var upgradeText by remember{mutableStateOf("")}
     fun server():ManagedServer {
         val prior=existing?.takeIf{it.ip==host.trim()&&it.sshPort==port}
-        return ManagedServer(prior?.id?:UUID.randomUUID().toString(),"Graphite · $host",host.trim(),login.trim(),password.ifBlank{prior?.sshPassword.orEmpty()},false,"","","",port,"1.1.1.1","1.0.0.1",prior?.adminPassword.orEmpty(),prior?.adminApiToken.orEmpty(),prior?.adminCertPin.orEmpty())
+        val base=prior?:ManagedServer(UUID.randomUUID().toString(),"Graphite · $host",host.trim(),login.trim(),"",false,"","","",port,"1.1.1.1","1.0.0.1","")
+        return base.copy(ip=host.trim(),sshLogin=login.trim(),sshPort=port,sshPassword=password.ifBlank{base.sshPassword},sshUseKey=if(password.isNotBlank())false else base.sshUseKey)
     }
     fun check() {busy=true;error="";scope.launch{try{val s=server();val r=GraphiteAdminBridge.inspect(ctx,s);info=r
         if(r.compatible&&r.active&&(r.serverVk||r.nativeAdmin)&&r.token.isNotBlank()&&r.pin.isNotBlank())onConnected(s.copy(adminApiToken=r.token,adminCertPin=r.pin,adminPassword=r.mainPassword))

@@ -102,39 +102,7 @@ var graphiteWorkerSlots = make(chan struct{}, 1)
 var graphiteWorkerCounts = map[string]int{}
 
 func reserveGraphiteWorker(password string) (func(), bool) {
-	dbMutex.Lock()
-	e := db.Passwords[password]
-	limit := 0
-	if e != nil && e.CallLimit > 0 {
-		c, w := graphiteLimits(e)
-		devices := e.MaxDevices
-		if devices < 1 {
-			devices = 1
-		}
-		if devices > 10 {
-			devices = 10
-		}
-		limit = c*w*devices + 2
-	}
-	dbMutex.Unlock()
-	if limit == 0 {
-		return func() {}, true
-	}
-	graphiteWorkerSlots <- struct{}{}
-	if graphiteWorkerCounts[password] >= limit {
-		<-graphiteWorkerSlots
-		return nil, false
-	}
-	graphiteWorkerCounts[password]++
-	<-graphiteWorkerSlots
-	return func() {
-		graphiteWorkerSlots <- struct{}{}
-		graphiteWorkerCounts[password]--
-		if graphiteWorkerCounts[password] <= 0 {
-			delete(graphiteWorkerCounts, password)
-		}
-		<-graphiteWorkerSlots
-	}, true
+	return reserveGraphiteWorkerForSession(password, "", "", graphiteWorkerRef{}, nil)
 }
 
 func registerGraphiteRoutes(mux *http.ServeMux) {

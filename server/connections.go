@@ -104,6 +104,8 @@ func handleConn(ctx context.Context, clientConn net.Conn, wgEndpoint string, wgD
 
 	var connDeviceID string
 	var authenticatedPassword string
+	var transportSession string
+	var transportWorker graphiteWorkerRef
 
 	// DTLS-клиенты (обратная совместимость): хендшейк перед чтением данных.
 	// Прямые (-notls) клиенты приходят уже как directConn — RTP-obfs AEAD
@@ -152,6 +154,12 @@ func handleConn(ctx context.Context, clientConn net.Conn, wgEndpoint string, wgD
 		}
 		if !connectionCredentialMatches(clientConn, password) {
 			clientConn.Write([]byte("DENIED:wrong_password"))
+			return
+		}
+
+		transportSession, transportWorker, err = parseGraphiteLineage(parts)
+		if err != nil {
+			clientConn.Write([]byte("DENIED:invalid_session"))
 			return
 		}
 
@@ -282,7 +290,7 @@ func handleConn(ctx context.Context, clientConn net.Conn, wgEndpoint string, wgD
 	if authenticatedPassword == "" {
 		return
 	}
-	releaseSlot, allowed := reserveGraphiteWorker(authenticatedPassword)
+	releaseSlot, allowed := reserveGraphiteWorkerForSession(authenticatedPassword, connDeviceID, transportSession, transportWorker, clientConn)
 	if !allowed {
 		clientConn.Write([]byte("DENIED:worker_limit"))
 		return

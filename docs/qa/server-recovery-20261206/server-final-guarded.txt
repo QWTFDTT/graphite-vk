@@ -1,0 +1,188 @@
+=== RUN   TestAdminAuthorizationUsesBearerToken
+--- PASS: TestAdminAuthorizationUsesBearerToken (0.00s)
+=== RUN   TestGraphiteMuxStableSourceAndEightPaths
+--- PASS: TestGraphiteMuxStableSourceAndEightPaths (0.00s)
+=== RUN   TestGraphiteMuxSeparationAndFullQueue
+--- PASS: TestGraphiteMuxSeparationAndFullQueue (0.00s)
+=== RUN   TestGraphiteMuxDeadlinesCloseAndBufferOwnership
+--- PASS: TestGraphiteMuxDeadlinesCloseAndBufferOwnership (0.01s)
+=== RUN   TestGraphiteMuxConcurrentLifecycle
+--- PASS: TestGraphiteMuxConcurrentLifecycle (0.00s)
+=== RUN   TestGraphiteSubscriptionIsolation
+--- PASS: TestGraphiteSubscriptionIsolation (0.00s)
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/revoked
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/expired
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/missing
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/malformed
+--- PASS: TestGraphiteSubscriptionRevokedAndExpired (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/revoked (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/expired (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/missing (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/malformed (0.00s)
+=== RUN   TestGraphiteSubscriptionNoAdminAccess
+--- PASS: TestGraphiteSubscriptionNoAdminAccess (0.00s)
+=== RUN   TestGraphiteLimitValidation
+--- PASS: TestGraphiteLimitValidation (0.00s)
+=== RUN   TestGraphiteWorkerBudgetAndRelease
+--- PASS: TestGraphiteWorkerBudgetAndRelease (0.00s)
+=== RUN   TestGraphiteConcurrentWorkerBudget
+--- PASS: TestGraphiteConcurrentWorkerBudget (0.00s)
+=== RUN   TestDiagKeyVector
+--- PASS: TestDiagKeyVector (0.00s)
+=== RUN   TestLoadOrCreateDiagSecretPersists
+--- PASS: TestLoadOrCreateDiagSecretPersists (0.00s)
+=== RUN   TestWouldBindDeviceMatchesCanConnectAndBind
+--- PASS: TestWouldBindDeviceMatchesCanConnectAndBind (0.00s)
+=== RUN   TestDiagProbeWithPasswordKey
+--- PASS: TestDiagProbeWithPasswordKey (0.00s)
+=== RUN   TestDiagProbeWithServerKey
+--- PASS: TestDiagProbeWithServerKey (0.00s)
+=== RUN   TestDiagProbeReplySizeAndLimits
+--- PASS: TestDiagProbeReplySizeAndLimits (0.00s)
+=== RUN   TestDiagProbeRejectsReplayAndStale
+--- PASS: TestDiagProbeRejectsReplayAndStale (3.00s)
+=== RUN   TestDiagUnknownKeyStaysSilent
+--- PASS: TestDiagUnknownKeyStaysSilent (1.50s)
+=== RUN   TestQwdttLinkCarriesPortAndServerKey
+--- PASS: TestQwdttLinkCarriesPortAndServerKey (0.00s)
+=== RUN   TestProxyCancellationCannotBeUndoneByLateDeadline
+--- PASS: TestProxyCancellationCannotBeUndoneByLateDeadline (0.00s)
+=== RUN   TestRepeatedEightWorkerDisconnectReleasesServerCapacity
+--- PASS: TestRepeatedEightWorkerDisconnectReleasesServerCapacity (0.26s)
+=== RUN   TestHandlerRestoresAll32WorkersWithoutWaitingForOldCleanup
+--- PASS: TestHandlerRestoresAll32WorkersWithoutWaitingForOldCleanup (0.15s)
+=== RUN   TestGraphiteRecoveryRestores32NotOnlyTwoSpareWorkers
+--- PASS: TestGraphiteRecoveryRestores32NotOnlyTwoSpareWorkers (0.00s)
+=== RUN   TestGraphiteGenerationReclaimsLegacyPathsOnlyForSameDevice
+--- PASS: TestGraphiteGenerationReclaimsLegacyPathsOnlyForSameDevice (0.00s)
+=== RUN   TestGraphiteLineageParserAndLegacyCompatibility
+--- PASS: TestGraphiteLineageParserAndLegacyCompatibility (0.00s)
+=== RUN   TestGraphiteGenerationParallelRecoveryKeeps32Slots
+--- PASS: TestGraphiteGenerationParallelRecoveryKeeps32Slots (0.01s)
+=== RUN   TestAdminAuthorizationUsesBearerToken
+--- PASS: TestAdminAuthorizationUsesBearerToken (0.00s)
+=== RUN   TestGraphiteMuxStableSourceAndEightPaths
+--- PASS: TestGraphiteMuxStableSourceAndEightPaths (0.00s)
+=== RUN   TestGraphiteMuxSeparationAndFullQueue
+--- PASS: TestGraphiteMuxSeparationAndFullQueue (0.00s)
+=== RUN   TestGraphiteMuxDeadlinesCloseAndBufferOwnership
+--- PASS: TestGraphiteMuxDeadlinesCloseAndBufferOwnership (0.01s)
+=== RUN   TestGraphiteMuxConcurrentLifecycle
+--- PASS: TestGraphiteMuxConcurrentLifecycle (0.00s)
+=== RUN   TestGraphiteSubscriptionIsolation
+--- PASS: TestGraphiteSubscriptionIsolation (0.00s)
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/revoked
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/expired
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/missing
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/malformed
+--- PASS: TestGraphiteSubscriptionRevokedAndExpired (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/revoked (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/expired (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/missing (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/malformed (0.00s)
+=== RUN   TestGraphiteSubscriptionNoAdminAccess
+--- PASS: TestGraphiteSubscriptionNoAdminAccess (0.00s)
+=== RUN   TestGraphiteLimitValidation
+--- PASS: TestGraphiteLimitValidation (0.00s)
+=== RUN   TestGraphiteWorkerBudgetAndRelease
+--- PASS: TestGraphiteWorkerBudgetAndRelease (0.00s)
+=== RUN   TestGraphiteConcurrentWorkerBudget
+--- PASS: TestGraphiteConcurrentWorkerBudget (0.00s)
+=== RUN   TestDiagKeyVector
+--- PASS: TestDiagKeyVector (0.00s)
+=== RUN   TestLoadOrCreateDiagSecretPersists
+--- PASS: TestLoadOrCreateDiagSecretPersists (0.00s)
+=== RUN   TestWouldBindDeviceMatchesCanConnectAndBind
+--- PASS: TestWouldBindDeviceMatchesCanConnectAndBind (0.00s)
+=== RUN   TestDiagProbeWithPasswordKey
+--- PASS: TestDiagProbeWithPasswordKey (0.00s)
+=== RUN   TestDiagProbeWithServerKey
+--- PASS: TestDiagProbeWithServerKey (0.00s)
+=== RUN   TestDiagProbeReplySizeAndLimits
+--- PASS: TestDiagProbeReplySizeAndLimits (0.00s)
+=== RUN   TestDiagProbeRejectsReplayAndStale
+--- PASS: TestDiagProbeRejectsReplayAndStale (3.00s)
+=== RUN   TestDiagUnknownKeyStaysSilent
+--- PASS: TestDiagUnknownKeyStaysSilent (1.50s)
+=== RUN   TestQwdttLinkCarriesPortAndServerKey
+--- PASS: TestQwdttLinkCarriesPortAndServerKey (0.00s)
+=== RUN   TestProxyCancellationCannotBeUndoneByLateDeadline
+--- PASS: TestProxyCancellationCannotBeUndoneByLateDeadline (0.00s)
+=== RUN   TestRepeatedEightWorkerDisconnectReleasesServerCapacity
+--- PASS: TestRepeatedEightWorkerDisconnectReleasesServerCapacity (0.27s)
+=== RUN   TestHandlerRestoresAll32WorkersWithoutWaitingForOldCleanup
+--- PASS: TestHandlerRestoresAll32WorkersWithoutWaitingForOldCleanup (0.15s)
+=== RUN   TestGraphiteRecoveryRestores32NotOnlyTwoSpareWorkers
+--- PASS: TestGraphiteRecoveryRestores32NotOnlyTwoSpareWorkers (0.00s)
+=== RUN   TestGraphiteGenerationReclaimsLegacyPathsOnlyForSameDevice
+--- PASS: TestGraphiteGenerationReclaimsLegacyPathsOnlyForSameDevice (0.00s)
+=== RUN   TestGraphiteLineageParserAndLegacyCompatibility
+--- PASS: TestGraphiteLineageParserAndLegacyCompatibility (0.00s)
+=== RUN   TestGraphiteGenerationParallelRecoveryKeeps32Slots
+--- PASS: TestGraphiteGenerationParallelRecoveryKeeps32Slots (0.01s)
+=== RUN   TestAdminAuthorizationUsesBearerToken
+--- PASS: TestAdminAuthorizationUsesBearerToken (0.00s)
+=== RUN   TestGraphiteMuxStableSourceAndEightPaths
+--- PASS: TestGraphiteMuxStableSourceAndEightPaths (0.00s)
+=== RUN   TestGraphiteMuxSeparationAndFullQueue
+--- PASS: TestGraphiteMuxSeparationAndFullQueue (0.00s)
+=== RUN   TestGraphiteMuxDeadlinesCloseAndBufferOwnership
+--- PASS: TestGraphiteMuxDeadlinesCloseAndBufferOwnership (0.01s)
+=== RUN   TestGraphiteMuxConcurrentLifecycle
+--- PASS: TestGraphiteMuxConcurrentLifecycle (0.00s)
+=== RUN   TestGraphiteSubscriptionIsolation
+--- PASS: TestGraphiteSubscriptionIsolation (0.00s)
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/revoked
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/expired
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/missing
+=== RUN   TestGraphiteSubscriptionRevokedAndExpired/malformed
+--- PASS: TestGraphiteSubscriptionRevokedAndExpired (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/revoked (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/expired (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/missing (0.00s)
+    --- PASS: TestGraphiteSubscriptionRevokedAndExpired/malformed (0.00s)
+=== RUN   TestGraphiteSubscriptionNoAdminAccess
+--- PASS: TestGraphiteSubscriptionNoAdminAccess (0.00s)
+=== RUN   TestGraphiteLimitValidation
+--- PASS: TestGraphiteLimitValidation (0.00s)
+=== RUN   TestGraphiteWorkerBudgetAndRelease
+--- PASS: TestGraphiteWorkerBudgetAndRelease (0.00s)
+=== RUN   TestGraphiteConcurrentWorkerBudget
+--- PASS: TestGraphiteConcurrentWorkerBudget (0.00s)
+=== RUN   TestDiagKeyVector
+--- PASS: TestDiagKeyVector (0.00s)
+=== RUN   TestLoadOrCreateDiagSecretPersists
+--- PASS: TestLoadOrCreateDiagSecretPersists (0.00s)
+=== RUN   TestWouldBindDeviceMatchesCanConnectAndBind
+--- PASS: TestWouldBindDeviceMatchesCanConnectAndBind (0.00s)
+=== RUN   TestDiagProbeWithPasswordKey
+--- PASS: TestDiagProbeWithPasswordKey (0.00s)
+=== RUN   TestDiagProbeWithServerKey
+--- PASS: TestDiagProbeWithServerKey (0.00s)
+=== RUN   TestDiagProbeReplySizeAndLimits
+--- PASS: TestDiagProbeReplySizeAndLimits (0.00s)
+=== RUN   TestDiagProbeRejectsReplayAndStale
+--- PASS: TestDiagProbeRejectsReplayAndStale (3.00s)
+=== RUN   TestDiagUnknownKeyStaysSilent
+--- PASS: TestDiagUnknownKeyStaysSilent (1.50s)
+=== RUN   TestQwdttLinkCarriesPortAndServerKey
+--- PASS: TestQwdttLinkCarriesPortAndServerKey (0.00s)
+=== RUN   TestProxyCancellationCannotBeUndoneByLateDeadline
+--- PASS: TestProxyCancellationCannotBeUndoneByLateDeadline (0.00s)
+=== RUN   TestRepeatedEightWorkerDisconnectReleasesServerCapacity
+--- PASS: TestRepeatedEightWorkerDisconnectReleasesServerCapacity (0.25s)
+=== RUN   TestHandlerRestoresAll32WorkersWithoutWaitingForOldCleanup
+--- PASS: TestHandlerRestoresAll32WorkersWithoutWaitingForOldCleanup (0.15s)
+=== RUN   TestGraphiteRecoveryRestores32NotOnlyTwoSpareWorkers
+--- PASS: TestGraphiteRecoveryRestores32NotOnlyTwoSpareWorkers (0.00s)
+=== RUN   TestGraphiteGenerationReclaimsLegacyPathsOnlyForSameDevice
+--- PASS: TestGraphiteGenerationReclaimsLegacyPathsOnlyForSameDevice (0.00s)
+=== RUN   TestGraphiteLineageParserAndLegacyCompatibility
+--- PASS: TestGraphiteLineageParserAndLegacyCompatibility (0.00s)
+=== RUN   TestGraphiteGenerationParallelRecoveryKeeps32Slots
+--- PASS: TestGraphiteGenerationParallelRecoveryKeeps32Slots (0.01s)
+PASS
+ok  	wg-turn-client/server	15.848s

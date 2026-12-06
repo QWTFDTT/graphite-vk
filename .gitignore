@@ -60,3 +60,9 @@ private/
 
 # Generated Linux ARM64 server asset
 app/src/main/assets/server-arm64
+
+# Generated APK server update manifest
+app/src/main/assets/server-update.json
+
+__pycache__/
+*.pyc
