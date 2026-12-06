@@ -52,6 +52,14 @@ class Updater:
   if self.expected_old and old!=self.expected_old:raise UpdateError('SERVER_CHANGED_SINCE_CONFIRMATION')
   old_bytes=self.binary.read_bytes()
   if FAMILY.encode() not in old_bytes:raise UpdateError('DIFFERENT_SERVER_FAMILY')
+  if b'upgrade-check' in old_bytes:
+   previous=self.command(str(self.binary),'-upgrade-check',check=False,timeout=15)
+   try:installed=json.loads(previous.stdout)
+   except (ValueError,TypeError):raise UpdateError('UNSUPPORTED_INSTALLATION')
+   version=installed.get('revision','')
+   if previous.returncode or installed.get('family')!=FAMILY or not re.fullmatch(r'\d+\.\d+\.\d+',version):raise UpdateError('UNSUPPORTED_INSTALLATION')
+   if tuple(map(int,version.split('.')))>tuple(map(int,REVISION.split('.'))):raise UpdateError('NEWER_SERVER_INSTALLED')
+
   with self.candidate.open('rb') as f:header=f.read(20)
   machine={'x86_64':62,'aarch64':183,'arm64':183}.get(platform.machine())
   if header[:6]!=b'\x7fELF\x02\x01' or struct.unpack('<H',header[18:20])[0]!=machine:raise UpdateError('UNSUPPORTED_ARCHITECTURE')

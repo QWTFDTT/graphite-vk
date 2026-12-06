@@ -25,7 +25,8 @@ class ServerUpdateTransactionTests(unittest.TestCase):
   self.updater.healthy=lambda expected:self.is_active and mod.digest(self.binary)==expected and not(self.bad_health and expected==self.new)
  def run_command(self,args,**kwargs):
   self.events.append(args);code=0;out=''
-  if args[0]==str(self.stage/'server'):
+  if args[0]==str(self.binary):out=json.dumps({'family':mod.FAMILY,'revision':self.installed_revision})
+  elif args[0]==str(self.stage/'server'):
    out=json.dumps({'family':mod.FAMILY,'revision':mod.REVISION,'worker_generation':not self.bad_probe})
   elif args[:2]==['systemctl','is-active']:code=0 if self.is_active else 3
   elif args[:2]==['systemctl','show']:out='123\n'
@@ -48,6 +49,10 @@ class ServerUpdateTransactionTests(unittest.TestCase):
  def test_foreign_family_never_stops_or_replaces_service(self):
   self.binary.write_bytes(b'foreign-native-admin');self.updater.expected_old=mod.digest(self.binary)
   with self.assertRaisesRegex(mod.UpdateError,'DIFFERENT_SERVER_FAMILY'):self.updater.preflight()
+  self.assert_not_stopped()
+ def test_newer_server_version_is_never_downgraded(self):
+  self.binary.write_bytes(self.binary.read_bytes()+b' upgrade-check');self.updater.expected_old=mod.digest(self.binary);self.installed_revision='1.2.9'
+  with self.assertRaisesRegex(mod.UpdateError,'NEWER_SERVER_INSTALLED'):self.updater.preflight()
   self.assert_not_stopped()
  def test_changed_binary_after_confirmation_is_rejected(self):
   self.binary.write_bytes(b'graphite-subscription-v1 changed')
