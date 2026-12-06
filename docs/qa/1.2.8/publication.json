@@ -1,0 +1,45 @@
+{
+  "release_id": 471264776,
+  "tag": "v1.2.8",
+  "published_at": "2026-12-06T14:45:00Z",
+  "latest": true,
+  "url": "https://github.com/QWTFDTT/graphite-vk/releases/tag/v1.2.8",
+  "target": "c60436d6fbae213829077a56fb4681967fd3563c",
+  "runtime_source_commit": "8b2a18bf5e29f4d86389ad983814dd6f31d97296",
+  "source_ci": 47661887218,
+  "main_ci": 47662183656,
+  "publication_run": 47662656477,
+  "earlier_publication_run": 47662206099,
+  "assets": [
+    {
+      "name": "Graphite-1.2.8-arm64-v8a.apk",
+      "bytes": 29421741,
+      "sha256": "156ecb4a8d8cd6afdd68277a98e094b36f1ba9bde9b23a4f7db8b98af39e3ab2"
+    },
+    {
+      "name": "Graphite-1.2.8-armeabi-v7a.apk",
+      "bytes": 29982838,
+      "sha256": "02c2bc4860b3f3250d19e8c1315c4f730774128bef5c16b6302fc0c16706639a"
+    },
+    {
+      "name": "Graphite-1.2.8-universal.apk",
+      "bytes": 45925641,
+      "sha256": "a7a851ce68a576a4c029a2b5085b49c96ed2b561c7ff62f25f1736ef7955205f"
+    },
+    {
+      "name": "Graphite-1.2.8-x86_64.apk",
+      "bytes": 30133937,
+      "sha256": "722398ed8a1e81a1df95d1beb42a79b3399e2703adf92644ac939e0dfc05dd07"
+    },
+    {
+      "name": "release128.json",
+      "bytes": 1710,
+      "sha256": "4c36be44f6eb060e2576040182ce6afd5ef5b460ca5110b4ab1ba0b07c839074"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "bytes": 379,
+      "sha256": "ce923858266237252f68ca6d999748a9e1215495b7e98936a44e24261b6ffd76"
+    }
+  ]
+}
