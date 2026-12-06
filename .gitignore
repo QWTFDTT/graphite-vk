@@ -57,3 +57,6 @@ wg-turn-client
 
 *.p12
 private/
+
+# Generated Linux ARM64 server asset
+app/src/main/assets/server-arm64

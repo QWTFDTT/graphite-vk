@@ -25,7 +25,9 @@ func RequestConfig(conn net.Conn, localPort, deviceID, password string) (string,
 		return "", fmt.Errorf("чтение ответа конфига: %w", err)
 	}
 
-	resp := string(b[:n])
+	// Never hand a control frame or malformed server response to Android as a
+	// WireGuard config. It otherwise becomes a one-line BadConfigException.
+	resp := strings.TrimSpace(string(b[:n]))
 	if resp == "NOCONF" {
 		return "", nil
 	}
@@ -44,6 +46,10 @@ func RequestConfig(conn net.Conn, localPort, deviceID, password string) (string,
 		}
 	}
 
+	if _, err := parseWgQuick(resp); err != nil {
+		// Do not include response bytes or parser errors containing key values.
+		return "", fmt.Errorf("invalid WireGuard configuration response (%d bytes)", n)
+	}
 	return resp, nil
 }
 

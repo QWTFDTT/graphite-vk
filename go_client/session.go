@@ -100,7 +100,7 @@ func (c *obfsDirectConn) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-func (c *obfsDirectConn) Close() error                       { return nil }
+func (c *obfsDirectConn) Close() error                       { return c.relay.Close() }
 func (c *obfsDirectConn) LocalAddr() net.Addr                { return c.relay.LocalAddr() }
 func (c *obfsDirectConn) RemoteAddr() net.Addr               { return c.peer }
 func (c *obfsDirectConn) SetDeadline(t time.Time) error      { return c.relay.SetDeadline(t) }
@@ -228,7 +228,16 @@ func RunSession(
 		}
 	}
 
+	// Allocate does not accept a context. During this phase alone, interrupt
+	// pending STUN transactions/socket I/O on STOP instead of forcing Android
+	// to SIGKILL us and abandon the old allocation. Once allocated, the normal
+	// relay Close path sends TURN Refresh(lifetime=0) before transport teardown.
+	stopAllocate := context.AfterFunc(ctx, func() {
+		tc.Close()
+		_ = turnConnCloser.Close()
+	})
 	relay, err := tc.Allocate()
+	stopAllocate()
 	if err != nil {
 		if isAuthError(err) {
 			handleAuthError(creds.CacheStreamID)
@@ -310,8 +319,10 @@ func RunSession(
 
 		relayWg.Add(2)
 		stopRelay := context.AfterFunc(sessCtx, func() {
-			_ = relay.SetDeadline(time.Now())
-			_ = pipeA.SetDeadline(time.Now())
+			// Closing is irreversible. A one-shot expired deadline could be
+			// overwritten by a concurrent reader setting its next 30min read.
+			_ = pipeA.Close()
+			_ = relay.Close()
 		})
 		defer stopRelay()
 
@@ -437,6 +448,11 @@ func RunSession(
 	}
 	defer activeConn.Close()
 
+	stopConn := context.AfterFunc(sessCtx, func() {
+		_ = activeConn.Close()
+	})
+	defer stopConn()
+
 	stats.ActiveConnections.Add(1)
 	defer stats.ActiveConnections.Add(-1)
 
@@ -448,7 +464,7 @@ func RunSession(
 			if strings.Contains(errStr, "FATAL_AUTH") {
 				return false, confErr
 			}
-			log.Printf("[ВОРКЕР #%d] Ошибка RAW-конфига: %v", sessionID, confErr)
+			return false, fmt.Errorf("raw config request failed: %w", confErr)
 		} else if ip != "" {
 			conf := fmt.Sprintf("RAWCONF:%s|%s|%d", ip, dnsCSV, mtu)
 			select {
@@ -460,7 +476,7 @@ func RunSession(
 				log.Printf("[ВОРКЕР #%d] RAW-конфиг уже был доставлен другим воркером", sessionID)
 			}
 		} else {
-			log.Printf("[ВОРКЕР #%d] Сервер ещё не назначил raw IP, повторим позже", sessionID)
+			return false, fmt.Errorf("raw config not ready: server returned NOCONF")
 		}
 	} else if getConfig && configCh != nil {
 		conf, confErr := RequestConfig(activeConn, localPort, deviceID, password)
@@ -469,7 +485,10 @@ func RunSession(
 			if strings.Contains(errStr, "FATAL_AUTH") {
 				return false, confErr
 			}
-			log.Printf("[ВОРКЕР #%d] Ошибка конфига: %v", sessionID, confErr)
+			// Release the shared config-request lease by ending this session.
+			// Keeping a healthy transport here used to block GETCONF retries for
+			// the full session lifetime after NOCONF / a bad reply.
+			return false, fmt.Errorf("config request failed: %w", confErr)
 		} else if conf != "" {
 			select {
 			case configCh <- conf:
@@ -480,7 +499,7 @@ func RunSession(
 				log.Printf("[ВОРКЕР #%d] Конфиг уже был доставлен другим воркером", sessionID)
 			}
 		} else {
-			log.Printf("[ВОРКЕР #%d] Сервер ещё не выдал WireGuard-конфиг, повторим позже", sessionID)
+			return false, fmt.Errorf("config not ready: server returned NOCONF")
 		}
 	} else {
 		if authErr := SendAuth(activeConn, deviceID, password); authErr != nil {
@@ -503,11 +522,6 @@ func RunSession(
 	var proxyWg sync.WaitGroup
 	proxyWg.Add(3) // +1 for keepalive goroutine
 	sessionErrCh := make(chan error, 1)
-
-	stopConn := context.AfterFunc(sessCtx, func() {
-		_ = activeConn.SetDeadline(time.Now())
-	})
-	defer stopConn()
 
 	if tp.RawMode {
 		// Транспорт — UDP через TURN, у сервера нет способа узнать о разрыве

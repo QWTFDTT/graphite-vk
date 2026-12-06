@@ -147,6 +147,7 @@ object TunnelManager {
     private var cooldownJob: Job? = null
     private var startJob: Job? = null
     private var stopJob: Job? = null
+    private var startupDeadlineJob: Job? = null
     private var pipelineHideJob: Job? = null
     private var pipelineStepTimeoutJob: Job? = null
     @Volatile
@@ -155,11 +156,6 @@ object TunnelManager {
     private const val CONNECT_STOP_GRACE_MS = 2_500L
     /** После успешного подключения схема скрывается, чтобы не занимать логи. */
     private const val PIPELINE_HIDE_AFTER_SUCCESS_MS = 4_000L
-    /** Лимит на один шаг схемы (кроме Потоков и Капчи). */
-    private const val PIPELINE_STEP_TIMEOUT_MS = 10_000L
-    private const val PIPELINE_RAW_STEP_TIMEOUT_MS = 25_000L
-    /** Вход в несколько звонков через аккаунт VK может занять дольше. */
-    private const val PIPELINE_VK_STEP_TIMEOUT_MS = 30_000L
     const val VK_ANON_DISABLED_MESSAGE =
         "VK отключил анонимный вход в звонки. Включите «Вход через аккаунт VK» и войдите в VK."
     /** Инкремент → MainActivity / SettingsTab открывают диалог ⚙️ настроек. */
@@ -721,10 +717,19 @@ object TunnelManager {
                 if (!isSwitching) {
                     transportRestartInProgress = false
                 }
-                isConnecting.value = false
+                // A spawned process is not an established VPN. Keep connecting
+                // until Android has applied a valid configuration.
                 markRunning(true)
                 stats.value = "Ожидание данных..."
                 startLogReader()
+                val startedProcess = process
+                startupDeadlineJob?.cancel()
+                startupDeadlineJob = scope.launch {
+                    delay(90_000L)
+                    if (process === startedProcess && isConnecting.value) {
+                        onPipelineStepTimeout(connectionPipeline.value.current ?: ConnectionStep.WORKERS, 90_000L)
+                    }
+                }
                 startWatchdog(appContext, params)
 
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -825,6 +830,9 @@ object TunnelManager {
                 var lastResetTime = System.currentTimeMillis()
 
                 reader.forEachLine { line ->
+                    // A cancelled blocking reader can still deliver buffered lines.
+                    // Never let an old session update or configure the next one.
+                    if (process !== observedProcess) return@forEachLine
                     // Периодический сброс счетчиков ошибок (раз в 60 сек)
                     val now = System.currentTimeMillis()
                     if (now - lastResetTime > 60000) {
@@ -912,14 +920,14 @@ object TunnelManager {
                                 val requestMode = parts[0]
                                 val redirectUri = parts[1]
                                 val sessionToken = parts[2]
-                                scope.launch {
+                                launch {
                                     handleCaptchaSolve(requestMode, redirectUri, sessionToken)
                                 }
                             }
                             2 -> {
                                 val redirectUri = parts[0]
                                 val sessionToken = parts[1]
-                                scope.launch {
+                                launch {
                                     handleCaptchaSolve("selected", redirectUri, sessionToken)
                                 }
                             }
@@ -943,7 +951,7 @@ object TunnelManager {
                     if (lineTrim.startsWith("VK_AUTH_REQUIRED|")) {
                         val hash = lineTrim.substringAfter("VK_AUTH_REQUIRED|").trim()
                         if (hash.isNotEmpty()) {
-                            scope.launch {
+                            launch {
                                 handleVkAuthRequired(hash)
                             }
                         }
@@ -999,9 +1007,8 @@ object TunnelManager {
                             if (active > 0) {
                                 lastActiveAtMs = now
                                 wrapAuthTimeoutCount = 0
-                                if (connectionPipeline.value.failed == null) {
-                                    finishConnectionPipeline()
-                                }
+                                // Transport workers are not proof that Android VPN is up.
+                                // Finish only after applying a valid config / SOCKS / RAW ready.
                             }
                         }
 
@@ -1015,7 +1022,7 @@ object TunnelManager {
                                 val diff = currentTraffic - lastSavedTrafficMb
                                 if (diff >= 1.0) { // Каждые 1 МБ трафика
                                     val toSave = diff
-                                    scope.launch {
+                                    launch {
                                         try {
                                             val ctx = lastContext?.get() ?: return@launch
                                             ProfilesStore(ctx).incrementProfileTraffic(profId, toSave)
@@ -1157,12 +1164,14 @@ object TunnelManager {
                         lineTrim.contains("[DTLS] Рукопожатие") -> {
                             updateLog("dtls_start", "[DTLS] Рукопожатие (Handshake)...", 1, false)
                         }
-                        lineTrim.contains("DTLS ОК") -> {
+                        lineTrim.contains("DTLS ОК") || lineTrim.contains("[DTLS] Соединение установлено") -> {
                             updateLog("dtls_ok", "[DTLS] Соединение установлено ✓", 1, false)
                             advanceConnectionPipeline(ConnectionStep.DTLS, ConnectionStep.WORKERS)
                         }
                         lineTrim.contains("[READY]") -> {
-                            advanceConnectionPipeline(ConnectionStep.WORKERS, transportPipelineStep())
+                            if (config.value != null || currentParams?.isSocksMode == true || currentParams?.isRawTunMode == true) {
+                                advanceConnectionPipeline(ConnectionStep.WORKERS, transportPipelineStep())
+                            }
                         }
                         
                         // Ошибки (в конец). [RAW-DIAG] строки исключены: это диагностика
@@ -1244,13 +1253,18 @@ object TunnelManager {
                                 failConnectionPipeline(ConnectionStep.RAW)
                                 updateLog("rawtun_conf_error", "[RAW] Некорректный конфиг от сервера или нет контекста", 99, true)
                             } else {
-                                scope.launch(Dispatchers.Main) {
+                                launch(Dispatchers.Main) {
                                     try {
+                                        if (process !== observedProcess || !isActive) return@launch
                                         RawTunEngine.start(rawCtx, ip, dnsCsv, mtu, rawTunSockName)
+                                        if (process !== observedProcess || !isActive) return@launch
                                         markConnectionPipelineCompleted(ConnectionStep.RAW)
                                         finishConnectionPipeline()
                                         stats.value = "RAW $ip"
+                                    } catch (e: CancellationException) {
+                                        throw e
                                     } catch (e: Exception) {
+                                        if (process !== observedProcess || !isActive) return@launch
                                         failConnectionPipeline(ConnectionStep.RAW)
                                         val msg = "Ошибка запуска raw-VPN: ${e.readableMessage()}"
                                         updateLog("rawtun_start_error", msg, 99, true)
@@ -1301,8 +1315,9 @@ object TunnelManager {
                                 // Userspace WG + SOCKS поднимает Go; Android VPN не трогаем.
                                 updateLog("socks_wg_conf", "[SOCKS] Конфиг получен, ждём локальный прокси…", 1, false)
                             } else {
-                                scope.launch(Dispatchers.Main) {
+                                launch(Dispatchers.Main) {
                                     try {
+                                        if (process !== observedProcess) return@launch
                                         val keepExisting = keepWireGuardOnNextConfig &&
                                             preservedWireGuardConfig == configStr &&
                                             wgHelper?.watchdogState() == WireGuardHelper.WatchdogState.UP
@@ -1313,9 +1328,13 @@ object TunnelManager {
                                         } else {
                                             updateLog("network_wg_kept", "[VPN] WireGuard-интерфейс сохранён при перезапуске транспорта", 1, false)
                                         }
+                                        if (process !== observedProcess || !isActive) return@launch
                                         markConnectionPipelineCompleted(ConnectionStep.VPN)
                                         finishConnectionPipeline()
+                                    } catch (e: CancellationException) {
+                                        throw e
                                     } catch (e: Exception) {
+                                        if (process !== observedProcess || !isActive) return@launch
                                         failConnectionPipeline(ConnectionStep.VPN)
                                         val msg = "Ошибка запуска VPN: ${e.readableMessage()}"
                                         updateLog("vpn_start_error", msg, 99, true)
@@ -1351,15 +1370,17 @@ object TunnelManager {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (!transportRestartInProgress) {
+                if (process === observedProcess && !transportRestartInProgress) {
                     updateLog("sys_error", "Процесс остановлен: ${e.message}", -1, true)
                 }
             } finally {
                 // Если процесс умер сам, ловим код выхода
                 try {
                     val exitCode = observedProcess.exitValue()
-                    if (exitCode != 0 && !transportRestartInProgress) {
+                    if (process === observedProcess && exitCode != 0 && !transportRestartInProgress) {
                         updateLog("sys_exit", "Процесс крашнулся с кодом $exitCode", 99, true)
                     }
                 } catch (_: IllegalThreadStateException) {
@@ -1369,8 +1390,10 @@ object TunnelManager {
                 }
                 if (process === observedProcess) {
                     process = null
+                    startupDeadlineJob?.cancel()
                     interruptDiagnostics()
                     if (!transportRestartInProgress) {
+                        isConnecting.value = false
                         markRunning(false)
                     }
                 }
@@ -1695,14 +1718,19 @@ object TunnelManager {
 
     // Убивает процесс без изменения running
     private fun killProcess() {
+        startupDeadlineJob?.cancel()
         watchdogJob?.cancel()
         readerJob?.cancel()
         stopGoProcessGracefully()
     }
 
-    private fun stopGoProcessGracefully() {
-        val proc = process
+    private fun detachGoProcess(): Process? = synchronized(startGate) {
+        val old = process
         process = null
+        old
+    }
+
+    private fun stopGoProcessGracefully(proc: Process? = detachGoProcess()) {
         if (proc == null) return
         try {
             proc.outputStream.write("STOP\n".toByteArray(Charsets.UTF_8))
@@ -1832,11 +1860,15 @@ object TunnelManager {
         }
         ManlCaptchaWebViewManager.cancelCaptcha()
 
+        startupDeadlineJob?.cancel()
         val paramsSnapshot = currentParams
         val wgHelperSnapshot = wgHelper
         currentParams = null
+        val processSnapshot = detachGoProcess()
+        val previousStop = stopJob
         stopJob = scope.launch(Dispatchers.IO) {
-            runCatching { stopGoProcessGracefully() }
+            previousStop?.join()
+            runCatching { stopGoProcessGracefully(processSnapshot) }
             if (paramsSnapshot?.isRawTunMode == true) {
                 val ctx = lastContext?.get()
                 if (ctx != null) {
@@ -2146,17 +2178,13 @@ object TunnelManager {
     private fun isAccountVkAuthActive(): Boolean =
         currentParams?.vkAuthMode?.equals("anonymous", ignoreCase = true) == false
 
-    private fun pipelineTimeoutFor(step: ConnectionStep): Long = when (step) {
-        ConnectionStep.VK -> PIPELINE_VK_STEP_TIMEOUT_MS
-        ConnectionStep.RAW -> PIPELINE_RAW_STEP_TIMEOUT_MS
-        else -> PIPELINE_STEP_TIMEOUT_MS
-    }
+    private fun pipelineTimeoutFor(step: ConnectionStep): Long = graphiteStartupTimeoutMs(step)
 
     private fun armPipelineStepTimeout(step: ConnectionStep?) {
         cancelPipelineStepTimeout()
         if (step == null || step == ConnectionStep.DONE) return
         // Много потоков поднимаются постепенно; капча / вход по аккаунту VK ждут пользователя.
-        if (step == ConnectionStep.WORKERS || step == ConnectionStep.CAPTCHA) return
+        if (step == ConnectionStep.CAPTCHA) return
         if (step == ConnectionStep.VK && isAccountVkAuthActive()) return
 
         val timeoutMs = pipelineTimeoutFor(step)
@@ -2185,29 +2213,16 @@ object TunnelManager {
             99,
             true
         )
-        startJob?.cancel()
-        startJob = null
-        if (running.value || process != null) {
-            stopRawTunIfNeeded()
-            scope.launch(Dispatchers.Main) {
-                wgHelper?.stopTunnel()
-            }
-            killProcess()
-            markRunning(false)
-            isConnecting.value = false
-            activeWorkers.value = 0
-            currentParams = null
-            runCatching { ManlCaptchaWebViewManager.cancelCaptcha() }
-        } else {
-            finishConnectingFailed()
-        }
+        // All teardown must use the same owned, awaitable STOP path. An
+        // untracked timeout job used to stop whichever VPN was current when it
+        // eventually ran, including a newer manual reconnect.
+        stop(force = true)
     }
 
     private fun setConnectionPipelineCurrent(step: ConnectionStep) {
-        connectionPipeline.update { state ->
-            if (!state.visible) state else state.copy(current = step, failed = null, timedOut = false)
-        }
-        armPipelineStepTimeout(step)
+        val previous = connectionPipeline.value.current
+        connectionPipeline.update { advanceGraphiteStartup(it, null, step) }
+        if (previous != step && connectionPipeline.value.current == step) armPipelineStepTimeout(step)
     }
 
     private fun markConnectionPipelineCompleted(step: ConnectionStep) {
@@ -2237,19 +2252,9 @@ object TunnelManager {
     }
 
     private fun advanceConnectionPipeline(completed: ConnectionStep, next: ConnectionStep) {
-        connectionPipeline.update { state ->
-            if (!state.visible) {
-                state
-            } else {
-                state.copy(
-                    completed = state.completed + completed,
-                    current = next,
-                    failed = null,
-                    timedOut = false,
-                )
-            }
-        }
-        armPipelineStepTimeout(next)
+        val previous = connectionPipeline.value.current
+        connectionPipeline.update { advanceGraphiteStartup(it, completed, next) }
+        if (previous != next && connectionPipeline.value.current == next) armPipelineStepTimeout(next)
     }
 
     private fun failConnectionPipeline(step: ConnectionStep) {
@@ -2262,11 +2267,13 @@ object TunnelManager {
     }
 
     private fun finishConnectionPipeline() {
+        startupDeadlineJob?.cancel()
+        isConnecting.value = false
         var shouldScheduleHide = false
         connectionPipeline.update { state ->
             if (!state.visible) {
                 state
-            } else if (state.current == ConnectionStep.DONE && state.failed == null) {
+            } else if (state.failed != null || state.current == ConnectionStep.DONE) {
                 state
             } else {
                 shouldScheduleHide = true
