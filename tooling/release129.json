@@ -1,0 +1,38 @@
+{
+  "version": "1.2.9",
+  "versionCode": 13,
+  "package": "net.graphite.vk",
+  "runtime_source_commit": "2d8b7caa0558a51c2a13b78185b258655eeed73a",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "server": {
+    "revision": "1.2.9",
+    "sha256": {
+      "server": "7c2895c0220d97cc5ec80b3166317fd7d0d4a569a62d56b8c7fa5a76746d7974",
+      "server-arm64": "6950f97195e7f018072ab704906c228bcf4313aae9117f6214639d819c81a8ed"
+    }
+  },
+  "artifacts": [
+    {
+      "name": "Graphite-1.2.9-arm64-v8a.apk",
+      "bytes": 29422457,
+      "sha256": "c8e25d2d8c1844a997916362a30adc14e884d9f9139d481479293f34958eb40b"
+    },
+    {
+      "name": "Graphite-1.2.9-armeabi-v7a.apk",
+      "bytes": 29983553,
+      "sha256": "06f3affe22b3b37dc86c5d4c37e935e23889b910e8d3d7a718ca4fea6132a164"
+    },
+    {
+      "name": "Graphite-1.2.9-x86_64.apk",
+      "bytes": 30134669,
+      "sha256": "0d50652d525c957378a50b242463a398564a0eeea53a540e292be2e2e2da8f24"
+    },
+    {
+      "name": "Graphite-1.2.9-universal.apk",
+      "bytes": 45926355,
+      "sha256": "ed9900b637cc33ea525458a37c809a96f26cb11ea8ac249c3e52e1055bc4bd24"
+    }
+  ],
+  "device_validation": "not_performed",
+  "note": "Existing VPS-built APKs; versionCode 13 is unchanged from 1.2.8."
+}

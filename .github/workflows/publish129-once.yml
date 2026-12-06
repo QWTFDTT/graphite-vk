@@ -1,0 +1,31 @@
+name: Publish existing VPS APKs 1.2.9
+on:
+  push:
+    branches: [publish/vps-1.2.9]
+    paths: ['.github/workflows/publish129-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: graphite-publish-129
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'QWTFDTT/graphite-vk' && github.ref == 'refs/heads/publish/vps-1.2.9'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify exact VPS files, publish 1.2.9, then remove older releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tooling/publish129-once.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: publication129-proof
+          path: publication129-result.json
+          if-no-files-found: ignore
