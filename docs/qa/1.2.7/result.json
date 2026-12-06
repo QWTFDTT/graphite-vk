@@ -1,0 +1,47 @@
+{
+  "runtime_source_commit": "fa4598a31c3d9a49b575384e37217fd10eaca7a5",
+  "version": "1.2.7",
+  "versionCode": 12,
+  "package": "net.graphite.vk",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "jvm_tests": 61,
+  "jvm_failures": 0,
+  "jvm_errors": 0,
+  "python_tests": 79,
+  "prerelease": false,
+  "local_checks": {
+    "android_release_build": "pass",
+    "client_race_suite": "pass",
+    "server_race_suite_three_runs": "pass",
+    "python_regression": "pass",
+    "wrapped_tcp_dtls_reconnects_three_runs": "pass",
+    "positive_worker_admission": "pass",
+    "installed_generation_protocol_tests": "pass",
+    "apk_signatures_and_alignment": "pass"
+  },
+  "device_vk_route_validation": "not_performed",
+  "automatic_roscomvpn_routing": "not_integrated_in_this_reconnect_fix",
+  "production_server_restarted": false,
+  "artifacts": [
+    {
+      "name": "Graphite-1.2.7-arm64-v8a.apk",
+      "bytes": 29370337,
+      "sha256": "356f2d66788fd30cad7dec4bb6cd628b23b40882e73d6cca39992173e9ab866e"
+    },
+    {
+      "name": "Graphite-1.2.7-armeabi-v7a.apk",
+      "bytes": 29931434,
+      "sha256": "9179fd99e8369de496fdf0c21802cdd91d2d2e2972f114288bab836ac5858e0e"
+    },
+    {
+      "name": "Graphite-1.2.7-universal.apk",
+      "bytes": 45874234,
+      "sha256": "211f53b6e106dacb6132d3a1113ece1728e38e9230a4181d441e3923ed5f8cdb"
+    },
+    {
+      "name": "Graphite-1.2.7-x86_64.apk",
+      "bytes": 30082545,
+      "sha256": "8e16485956a7841f21c410f16cbc4fbf3397854fc1cf97a895246a92f83988bc"
+    }
+  ]
+}

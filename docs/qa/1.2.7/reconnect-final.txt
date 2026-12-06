@@ -1,0 +1,116 @@
+=== RUN   TestWorkerGenerationStableSlotsIncreasingAttempts
+--- PASS: TestWorkerGenerationStableSlotsIncreasingAttempts (0.00s)
+=== RUN   TestGenerationMetadataPreservesLegacyFields
+--- PASS: TestGenerationMetadataPreservesLegacyFields (0.00s)
+=== RUN   TestReadyRejectsDenialsAndControlFrames
+=== RUN   TestReadyRejectsDenialsAndControlFrames/READY_OK
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:worker_limit
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:wrong_password
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:expired
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:device_mismatch
+=== RUN   TestReadyRejectsDenialsAndControlFrames/POLICY:max_workers=8
+=== RUN   TestReadyRejectsDenialsAndControlFrames/secret-do-not-log
+--- PASS: TestReadyRejectsDenialsAndControlFrames (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/READY_OK (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:worker_limit (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:wrong_password (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:expired (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:device_mismatch (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/POLICY:max_workers=8 (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/secret-do-not-log (0.00s)
+=== RUN   TestRawReadinessUsesCompatiblePong
+--- PASS: TestRawReadinessUsesCompatiblePong (0.00s)
+=== RUN   TestReconnectWaitsForPositiveAdmission
+--- PASS: TestReconnectWaitsForPositiveAdmission (0.12s)
+=== RUN   TestReconnectDTLSTURNBadConfigReleasesSession
+--- PASS: TestReconnectDTLSTURNBadConfigReleasesSession (3.31s)
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=1
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=8
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=10
+--- PASS: TestReconnectTCPWrappedDTLSParallelWorkers (6.33s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=1 (1.15s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=8 (2.40s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=10 (2.77s)
+=== RUN   TestStopDuringTURNAllocation
+--- PASS: TestStopDuringTURNAllocation (0.00s)
+=== RUN   TestStopDuringDTLSHandshake
+--- PASS: TestStopDuringDTLSHandshake (0.10s)
+=== RUN   TestWorkerGenerationStableSlotsIncreasingAttempts
+--- PASS: TestWorkerGenerationStableSlotsIncreasingAttempts (0.00s)
+=== RUN   TestGenerationMetadataPreservesLegacyFields
+--- PASS: TestGenerationMetadataPreservesLegacyFields (0.00s)
+=== RUN   TestReadyRejectsDenialsAndControlFrames
+=== RUN   TestReadyRejectsDenialsAndControlFrames/READY_OK
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:worker_limit
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:wrong_password
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:expired
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:device_mismatch
+=== RUN   TestReadyRejectsDenialsAndControlFrames/POLICY:max_workers=8
+=== RUN   TestReadyRejectsDenialsAndControlFrames/secret-do-not-log
+--- PASS: TestReadyRejectsDenialsAndControlFrames (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/READY_OK (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:worker_limit (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:wrong_password (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:expired (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:device_mismatch (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/POLICY:max_workers=8 (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/secret-do-not-log (0.00s)
+=== RUN   TestRawReadinessUsesCompatiblePong
+--- PASS: TestRawReadinessUsesCompatiblePong (0.00s)
+=== RUN   TestReconnectWaitsForPositiveAdmission
+--- PASS: TestReconnectWaitsForPositiveAdmission (0.12s)
+=== RUN   TestReconnectDTLSTURNBadConfigReleasesSession
+--- PASS: TestReconnectDTLSTURNBadConfigReleasesSession (3.37s)
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=1
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=8
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=10
+--- PASS: TestReconnectTCPWrappedDTLSParallelWorkers (6.69s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=1 (1.17s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=8 (2.40s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=10 (3.11s)
+=== RUN   TestStopDuringTURNAllocation
+--- PASS: TestStopDuringTURNAllocation (0.00s)
+=== RUN   TestStopDuringDTLSHandshake
+--- PASS: TestStopDuringDTLSHandshake (0.11s)
+=== RUN   TestWorkerGenerationStableSlotsIncreasingAttempts
+--- PASS: TestWorkerGenerationStableSlotsIncreasingAttempts (0.00s)
+=== RUN   TestGenerationMetadataPreservesLegacyFields
+--- PASS: TestGenerationMetadataPreservesLegacyFields (0.00s)
+=== RUN   TestReadyRejectsDenialsAndControlFrames
+=== RUN   TestReadyRejectsDenialsAndControlFrames/READY_OK
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:worker_limit
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:wrong_password
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:expired
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:device_mismatch
+=== RUN   TestReadyRejectsDenialsAndControlFrames/POLICY:max_workers=8
+=== RUN   TestReadyRejectsDenialsAndControlFrames/secret-do-not-log
+--- PASS: TestReadyRejectsDenialsAndControlFrames (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/READY_OK (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:worker_limit (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:wrong_password (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:expired (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:device_mismatch (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/POLICY:max_workers=8 (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/secret-do-not-log (0.00s)
+=== RUN   TestRawReadinessUsesCompatiblePong
+--- PASS: TestRawReadinessUsesCompatiblePong (0.00s)
+=== RUN   TestReconnectWaitsForPositiveAdmission
+--- PASS: TestReconnectWaitsForPositiveAdmission (0.12s)
+=== RUN   TestReconnectDTLSTURNBadConfigReleasesSession
+--- PASS: TestReconnectDTLSTURNBadConfigReleasesSession (3.45s)
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=1
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=8
+=== RUN   TestReconnectTCPWrappedDTLSParallelWorkers/workers=10
+--- PASS: TestReconnectTCPWrappedDTLSParallelWorkers (7.50s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=1 (1.20s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=8 (2.74s)
+    --- PASS: TestReconnectTCPWrappedDTLSParallelWorkers/workers=10 (3.55s)
+=== RUN   TestStopDuringTURNAllocation
+--- PASS: TestStopDuringTURNAllocation (0.00s)
+=== RUN   TestStopDuringDTLSHandshake
+--- PASS: TestStopDuringDTLSHandshake (0.10s)
+PASS
+ok  	wg-turn-client	32.552s

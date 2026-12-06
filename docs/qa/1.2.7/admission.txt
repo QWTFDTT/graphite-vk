@@ -1,0 +1,26 @@
+=== RUN   TestWorkerGenerationStableSlotsIncreasingAttempts
+--- PASS: TestWorkerGenerationStableSlotsIncreasingAttempts (0.00s)
+=== RUN   TestGenerationMetadataPreservesLegacyFields
+--- PASS: TestGenerationMetadataPreservesLegacyFields (0.00s)
+=== RUN   TestReadyRejectsDenialsAndControlFrames
+=== RUN   TestReadyRejectsDenialsAndControlFrames/READY_OK
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:worker_limit
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:wrong_password
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:expired
+=== RUN   TestReadyRejectsDenialsAndControlFrames/DENIED:device_mismatch
+=== RUN   TestReadyRejectsDenialsAndControlFrames/POLICY:max_workers=8
+=== RUN   TestReadyRejectsDenialsAndControlFrames/secret-do-not-log
+--- PASS: TestReadyRejectsDenialsAndControlFrames (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/READY_OK (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:worker_limit (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:wrong_password (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:expired (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/DENIED:device_mismatch (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/POLICY:max_workers=8 (0.00s)
+    --- PASS: TestReadyRejectsDenialsAndControlFrames/secret-do-not-log (0.00s)
+=== RUN   TestRawReadinessUsesCompatiblePong
+--- PASS: TestRawReadinessUsesCompatiblePong (0.00s)
+=== RUN   TestReconnectWaitsForPositiveAdmission
+--- PASS: TestReconnectWaitsForPositiveAdmission (0.11s)
+PASS
+ok  	wg-turn-client	1.150s

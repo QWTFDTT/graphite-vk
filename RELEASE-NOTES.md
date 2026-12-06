@@ -1,5 +1,5 @@
-# Текущий выпуск
+# Актуальный выпуск
 
-[Graphite 1.2.6](RELEASE-NOTES-1.2.6.md) — исправления повторного подключения и запуска.
+[Graphite 1.2.7](https://github.com/QWTFDTT/graphite-vk/releases/tag/v1.2.7): [изменения](RELEASE-NOTES-1.2.7.md), [APK](https://github.com/QWTFDTT/graphite-vk/releases/latest), [проверки](docs/qa/1.2.7/README.md).
 
-[Скачать APK](https://github.com/QWTFDTT/graphite-vk/releases/tag/v1.2.6) · [Архив изменений](docs/changelog/README.md).
+Проверка реального телефона остаётся необходимой. Полная маршрутизация RoscomVPN в 1.2.7 не входит.
