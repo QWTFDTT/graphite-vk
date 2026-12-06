@@ -2,6 +2,7 @@ name: Tests
 on:
   push:
     branches: [main]
+    paths: ['app/**', 'go_client/**', 'server/**', 'tests/**', 'scripts/**', 'docker/**', 'go.mod', 'go.sum', '.github/workflows/ci.yml']
   pull_request:
     branches: [main]
   workflow_dispatch:
