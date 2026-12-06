@@ -17,7 +17,7 @@ data class GraphiteServerState(val installed:Boolean,val active:Boolean,val comp
 object GraphiteAdminBridge {
     private fun quote(s:String)="'"+s.replace("'","'\"'\"'")+"'"
     private fun randomSecret():String {val b=ByteArray(32);SecureRandom().nextBytes(b);return b.joinToString(""){"%02x".format(it)}}
-    private fun session(context:Context,server:ManagedServer):Session {
+    internal fun session(context:Context,server:ManagedServer):Session {
         val port=server.sshPort.toIntOrNull()?:22
         require(server.ip.isNotBlank()&&port in 1..65535){"Проверьте адрес и SSH-порт"}
         val cfg=GraphiteConfig.get(context);val saved=cfg.sshPin(server.ip,port);var offered:String?=null
@@ -44,7 +44,7 @@ object GraphiteAdminBridge {
         try{s.connect(20000)}catch(e:Exception){s.disconnect();if(offered!=null)throw GraphiteHostTrust(offered!!);throw IllegalStateException(if(saved!=null&&e.message.orEmpty().contains("HostKey",true))"SSH-ключ изменился. Подключение остановлено." else "SSH: проверьте адрес, логин, порт и пароль")}
         return s
     }
-    private fun exec(session:Session,command:String,timeoutMs:Long=30000):String {
+    internal fun exec(session:Session,command:String,timeoutMs:Long=30000):String {
         val c=session.openChannel("exec") as ChannelExec
         val out=ByteArrayOutputStream();val err=ByteArrayOutputStream()
         c.setCommand(command);c.outputStream=out;c.setErrStream(err)

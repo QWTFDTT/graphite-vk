@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.security.MessageDigest
 import org.gradle.api.tasks.Exec
 
 plugins {
@@ -22,8 +23,8 @@ android {
         applicationId = "net.graphite.vk"
         minSdk = 28
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.2.7"
+        versionCode = 13
+        versionName = "1.2.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -170,7 +171,16 @@ tasks.register<Exec>("buildServerAssetArm64") {
     commandLine("go", "build", "-trimpath", "-o", rootDir.resolve("app/src/main/assets/server-arm64").absolutePath, "./server")
 }
 
+tasks.register("generateServerUpdateManifest") {
+    dependsOn("buildServerAsset", "buildServerAssetArm64")
+    doLast {
+        fun sha(name:String):String = MessageDigest.getInstance("SHA-256").digest(rootDir.resolve("app/src/main/assets/$name").readBytes()).joinToString("") { "%02x".format(it) }
+        rootDir.resolve("app/src/main/assets/server-update.json").writeText("""{"revision":"1.2.8","sha256":{"server":"${sha("server")}","server-arm64":"${sha("server-arm64")}"}}"""+"\n")
+    }
+}
+
 tasks.named("preBuild").configure {
+    dependsOn("generateServerUpdateManifest")
     dependsOn("buildServerAssetArm64")
     dependsOn("buildNativeLibs")
     dependsOn("buildServerAsset")

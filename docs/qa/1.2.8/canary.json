@@ -1,0 +1,19 @@
+{
+  "isolated_network": true,
+  "production_service_unchanged": true,
+  "tests": [
+    {
+      "name": "real_old_to_new_binary_update",
+      "phase": "success",
+      "accesses_preserved": true
+    },
+    {
+      "name": "real_failed_start_rolls_back",
+      "phase": "rolled_back"
+    },
+    {
+      "name": "SIGKILL_update_job_ExecStopPost_restores_old_service",
+      "phase": "rolled_back"
+    }
+  ]
+}
