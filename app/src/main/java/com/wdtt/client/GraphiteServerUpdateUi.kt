@@ -23,11 +23,11 @@ internal fun GraphiteServerUpdateCard(server:ManagedServer,disabled:Boolean,onBu
     var confirmation by remember(server.id){mutableStateOf(false)}
     LaunchedEffect(busy){onBusyChange(busy)}
     DisposableEffect(server.id){onDispose{onBusyChange(false)}}
-    fun runUpdate(p:GraphiteUpdatePlan){
+    fun runUpdate(p:GraphiteUpdatePlan,confirmed:Boolean=false){
         busy=true;error="";confirmation=false;plan=null
         scope.launch{try{
-            status=GraphiteServerUpdater.applyOrResume(ctx,server,p){text->status=text}
-        }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось проверить обновление"}finally{busy=false;pending=runCatching{GraphiteServerUpdater.pending(ctx,server)}.getOrNull()}}
+            status=GraphiteServerUpdater.applyOrResume(ctx,server,p,confirmed){text->status=text}
+        }catch(e:GraphiteUpdateNeedsConfirmation){plan=p;confirmation=true;error="Сервер ещё не изменён. Подтвердите запуск задания."}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось проверить обновление"}finally{busy=false;pending=runCatching{GraphiteServerUpdater.pending(ctx,server)}.getOrNull()}}
     }
     Surface(tonalElevation=1.dp,shape=MaterialTheme.shapes.large){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Обновление сервера",style=MaterialTheme.typography.titleMedium)
@@ -53,5 +53,5 @@ internal fun GraphiteServerUpdateCard(server:ManagedServer,disabled:Boolean,onBu
         Text("VPN всех пользователей этого VPS ненадолго отключится. Пользователи, пароли, подписки, ключи и настройки сохраняются. Установщик заново не запускается.")
         Text("Резервная копия останется только на VPS: /root/graphite-server-backups/${ready.operation}",style=MaterialTheme.typography.bodySmall)
         Text("Если связь с телефоном оборвётся, сервер закончит обновление самостоятельно. После возвращения нажмите «Проверить обновление».",style=MaterialTheme.typography.bodySmall)
-    }},confirmButton={TextButton(enabled=!running&&!connecting,onClick={runUpdate(ready)}){Text("Обновить и перезапустить")}},dismissButton={TextButton(onClick={confirmation=false;plan=null;status="Обновление отменено. Сервер не изменён.";scope.launch{runCatching{GraphiteServerUpdater.discard(ctx,server,ready)}}}){Text("Отмена")}})
+    }},confirmButton={TextButton(enabled=!running&&!connecting,onClick={runUpdate(ready,true)}){Text("Обновить и перезапустить")}},dismissButton={TextButton(onClick={confirmation=false;plan=null;status="Обновление отменено. Сервер не изменён.";scope.launch{runCatching{GraphiteServerUpdater.discard(ctx,server,ready)}}}){Text("Отмена")}})
 }

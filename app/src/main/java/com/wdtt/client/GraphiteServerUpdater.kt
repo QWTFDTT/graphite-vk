@@ -9,6 +9,8 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
 
+internal class GraphiteUpdateNeedsConfirmation:IllegalStateException("Задание ещё не запускалось. Требуется подтверждение перезапуска.")
+
 internal data class GraphiteUpdatePlan(val operation:String,val sha256:String,val oldSha256:String,val revision:String,val arch:String) {
     val stage:String get()="/var/lib/graphite-updates/$operation"
     fun json()=JSONObject().put("operation",operation).put("sha256",sha256).put("old_sha256",oldSha256).put("revision",revision).put("arch",arch)
@@ -82,7 +84,7 @@ internal object GraphiteServerUpdater {
         val s=GraphiteAdminBridge.session(ctx,server)
         try{GraphiteAdminBridge.exec(s,"rm -rf -- ${quote(plan.stage)}",10000)}finally{s.disconnect()}
     }
-    suspend fun applyOrResume(ctx:Context,server:ManagedServer,plan:GraphiteUpdatePlan,onProgress:(String)->Unit):String=withContext(Dispatchers.IO) {
+    suspend fun applyOrResume(ctx:Context,server:ManagedServer,plan:GraphiteUpdatePlan,confirmed:Boolean,onProgress:(String)->Unit):String=withContext(Dispatchers.IO) {
         // Persist before the start command: an ambiguous SSH failure must not start a second upgrade.
         require(pending(ctx,server)?.operation.let{it==null||it==plan.operation}){"Уже сохранено другое обновление"}
         require(prefs(ctx).edit().putString(key(server),plan.json().toString()).commit()){"Не удалось сохранить задание обновления"}
@@ -93,6 +95,8 @@ internal object GraphiteServerUpdater {
             if(loaded.isBlank()||loaded=="not-found") {
                 val state=result(GraphiteAdminBridge.exec(s,command(plan,"status")))
                 if(state.optString("phase")=="prepared") {
+                    // A result-check button must never start/restart the VPN service.
+                    if(!confirmed)throw GraphiteUpdateNeedsConfirmation()
                     val recovery=command(plan,"recover")
                     val launch="systemd-run --unit=$unit --no-block --property=Type=oneshot --property=RemainAfterExit=yes --property=RuntimeMaxSec=300 --property=TimeoutStartSec=300 --property=TimeoutStopSec=100 --property=UMask=0077 ${quote("--property=ExecStopPost=$recovery")} ${command(plan,"apply")}"
                     GraphiteAdminBridge.exec(s,launch,30000)

@@ -93,6 +93,7 @@ class ServerUpdateTransactionTests(unittest.TestCase):
   text=(ROOT/'app/src/main/assets/update_server.py').read_text();self.assertNotIn("add_argument('--binary'",text);self.assertNotIn("add_argument('--service'",text)
  def test_android_button_and_persistent_job_recovery_are_wired(self):
   ui=(ROOT/'app/src/main/java/com/wdtt/client/GraphiteServerUpdateUi.kt').read_text();bridge=(ROOT/'app/src/main/java/com/wdtt/client/GraphiteServerUpdater.kt').read_text()
+  self.assertIn('if(!confirmed)throw GraphiteUpdateNeedsConfirmation()',bridge)
   self.assertIn('Обновить сервер',ui);self.assertIn('Проверить обновление',ui);self.assertIn('Обновить и перезапустить',ui);self.assertIn('ExecStopPost=',bridge);self.assertIn('systemd-run',bridge);self.assertIn('.commit()',bridge);self.assertNotIn('deploy.sh',bridge)
  def test_stable_health_requires_owned_listening_sockets(self):
   del self.updater.healthy
