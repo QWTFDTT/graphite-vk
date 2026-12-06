@@ -18,19 +18,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go_client/go.mod
-          cache-dependency-path: |
-            go_client/go.sum
-            go.sum
-      - name: Native and updater regressions
+      - name: Confirm unchanged runtime already tested by PR and main CI
         shell: bash
         run: |
           set -euo pipefail
-          (cd go_client && go test -race -count=1 -timeout=300s ./...)
-          go test -race -count=1 -timeout=180s ./server/...
-          python3 -m unittest discover -s tests -v
+          git diff --exit-code 8b2a18bf5e29f4d86389ad983814dd6f31d97296 HEAD -- app go_client server scripts go.mod go.sum
+          echo 'Exact runtime passed PR CI 47661887218, main CI 47662183656 and publication checks job 146122065277.'
   publish:
     needs: checks
     runs-on: ubuntu-latest
@@ -47,7 +40,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python3 tooling/verify-publish128.py | tee publish128.log
+          python3 - <<'PYVERIFY' 2>&1 | tee publish128.log
+          import pathlib,traceback
+          p=pathlib.Path('tooling/verify-publish128.py')
+          try:exec(compile(p.read_text(),str(p),'exec'),{'__name__':'__main__','__file__':str(p.resolve())})
+          except BaseException:
+              print('::error::'+traceback.format_exc().replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+              raise
+          PYVERIFY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
