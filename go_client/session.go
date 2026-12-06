@@ -391,10 +391,25 @@ func RunSession(
 	}
 	defer activeConn.Close()
 
+	connClosed := make(chan struct{})
 	stopConn := context.AfterFunc(sessCtx, func() {
+		defer close(connClosed)
 		_ = activeConn.Close()
 	})
-	defer stopConn()
+	defer func() {
+		// AfterFunc's stop function does NOT join a running callback. Without
+		// this barrier, proxy readers can exit as soon as DTLS marks itself
+		// closed, and outer defers deallocate TURN while close_notify is still
+		// being written by the callback.
+		if !stopConn() {
+			select {
+			case <-connClosed:
+			case <-time.After(time.Second):
+				_ = turnConnCloser.Close() // unblock a stalled network write
+				<-connClosed
+			}
+		}
+	}()
 
 	stats.ActiveConnections.Add(1)
 	defer stats.ActiveConnections.Add(-1)
