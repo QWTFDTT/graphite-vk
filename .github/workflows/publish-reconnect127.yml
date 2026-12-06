@@ -32,8 +32,19 @@ jobs:
       - name: Independently verify four signed APKs and publish only after all checks
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tooling/verify-publish127.py | tee publication127-result.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u - <<'PYCODE' 2>&1 | tee publication127-result.json
+          import runpy, traceback
+          try:
+              runpy.run_path('tooling/verify-publish127.py', run_name='__main__')
+          except BaseException as error:
+              print('::error::Release verification failed: ' + str(error), flush=True)
+              raise
+          PYCODE
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: reconnect127-publication-verification
           path: publication127-result.json
