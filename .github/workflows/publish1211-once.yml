@@ -1,0 +1,38 @@
+name: Publish verified Graphite 1.2.11
+on:
+  push:
+    branches: [publish/vps-1.2.11]
+    paths: ['.github/workflows/publish1211-once.yml', 'tooling/publish1211-once.py']
+permissions:
+  contents: read
+concurrency:
+  group: graphite-publish-1211
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'QWTFDTT/graphite-vk' && github.ref == 'refs/heads/publish/vps-1.2.11'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify signed APKs and publish default-on app routing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import runpy,traceback
+          try:runpy.run_path('tooling/publish1211-once.py',run_name='__main__')
+          except BaseException:
+              print('::error::'+traceback.format_exc().replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+              raise
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: publication1211-proof
+          path: publication1211-result.json
+          if-no-files-found: ignore
