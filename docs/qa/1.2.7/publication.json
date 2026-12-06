@@ -1,0 +1,45 @@
+{
+  "version": "1.2.7",
+  "release_url": "https://github.com/QWTFDTT/graphite-vk/releases/tag/v1.2.7",
+  "latest": true,
+  "published_at": "2026-12-06T11:59:04Z",
+  "tag_source": "1ba3b63b4d770bd2df710cbe11a8d4c3f80468ae",
+  "runtime_source": "fa4598a31c3d9a49b575384e37217fd10eaca7a5",
+  "publication_workflow": "https://github.com/QWTFDTT/graphite-vk/actions/runs/47646661585",
+  "publication_workflow_result": "success",
+  "assets": [
+    {
+      "name": "Graphite-1.2.7-arm64-v8a.apk",
+      "size": 29370337,
+      "digest": "sha256:356f2d66788fd30cad7dec4bb6cd628b23b40882e73d6cca39992173e9ab866e"
+    },
+    {
+      "name": "Graphite-1.2.7-armeabi-v7a.apk",
+      "size": 29931434,
+      "digest": "sha256:9179fd99e8369de496fdf0c21802cdd91d2d2e2972f114288bab836ac5858e0e"
+    },
+    {
+      "name": "Graphite-1.2.7-universal.apk",
+      "size": 45874234,
+      "digest": "sha256:211f53b6e106dacb6132d3a1113ece1728e38e9230a4181d441e3923ed5f8cdb"
+    },
+    {
+      "name": "Graphite-1.2.7-x86_64.apk",
+      "size": 30082545,
+      "digest": "sha256:8e16485956a7841f21c410f16cbc4fbf3397854fc1cf97a895246a92f83988bc"
+    },
+    {
+      "name": "release127.json",
+      "size": 1556,
+      "digest": "sha256:ec293ab2b8b27489c9e6d2dd706aca44a758df2070854ceadfdc5c855e417348"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 379,
+      "digest": "sha256:4d56c29b065127c14a4f74acbfd68d371e2e54a451c23f3e06759279df2bc2e7"
+    }
+  ],
+  "device_validation": "pending",
+  "production_server_restarted": false,
+  "routing_included": false
+}
