@@ -20,7 +20,7 @@ Package: `net.graphite.vk`, version code 11. Uses the original release certifica
 
 See `docs/qa/1.2.6/README.md` and `tooling/release126.json` for the actual test/build results and checksums. Test endpoints use local fixtures, never customer/VK credentials.
 
-This is published as a prerelease until repeated reconnects have also been confirmed on the affected Xiaomi/Android 17 device against the user's real VK/TURN route. Loopback tests do not prove behavior of a particular mobile operator or VK quota policy. The previous stable release is not deleted or silently replaced.
+At the owner's request, 1.2.6 is the current Latest release and supersedes the removed public 1.2.5 release. The original v1.2.6 APKs, certificate and checksums are unchanged. Repeated reconnects on the affected physical Xiaomi/Android 17 device against the real VK/TURN route still require confirmation; this promotion does not claim that device validation has occurred. Loopback tests do not prove behavior of a particular mobile operator or VK quota policy.
 
 ## Install and verify
 

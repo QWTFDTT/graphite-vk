@@ -1,28 +1,50 @@
 {
-  "tag": "v1.0.0",
-  "title": "Graphite 1.0.0 — первая подписанная сборка",
+  "runtime_source_commit": "0deb3bc41a69fadd8d8e12f62c4d3e817ce5e766",
+  "version": "1.2.6",
+  "versionCode": 11,
+  "package": "net.graphite.vk",
   "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "jvm_tests": 61,
+  "jvm_failures": 0,
+  "jvm_errors": 0,
+  "python_tests": 79,
+  "prerelease": true,
+  "local_checks": {
+    "android_release_build": "pass",
+    "client_race_suite": "pass",
+    "server_race_suite": "pass",
+    "python_regression": "pass",
+    "wrapped_tcp_dtls_reconnects": "pass",
+    "apk_signatures_and_alignment": "pass"
+  },
+  "device_vk_route_validation": "not_performed",
   "artifacts": [
     {
-      "name": "Graphite-1.0.0-arm64-v8a.apk",
-      "sha256": "bee48be3d16f9f251c27eee25db111589fd24cc5920c6154d4af34faf72639c0",
-      "url": "https://obj-geneva-expenditures-cassette.trycloudflare.com/Graphite-1.0.0-arm64-v8a.apk"
+      "name": "Graphite-1.2.6-arm64-v8a.apk",
+      "bytes": 29367758,
+      "sha256": "7c988b55a4d9bcfc9a044b351ddff4099c1c6af48ddcd7234163eca176ca2ce3",
+      "url": "https://github.com/QWTFDTT/graphite-vk/releases/download/v1.2.6/Graphite-1.2.6-arm64-v8a.apk"
     },
     {
-      "name": "Graphite-1.0.0-armeabi-v7a.apk",
-      "sha256": "1027e6ec929540f501fd21f5db1fe291506c02ec0e81f05c15b22b6e5d1f6fda",
-      "url": "https://obj-geneva-expenditures-cassette.trycloudflare.com/Graphite-1.0.0-armeabi-v7a.apk"
+      "name": "Graphite-1.2.6-armeabi-v7a.apk",
+      "bytes": 29928374,
+      "sha256": "10cf015f9a23663acc1254791d9dcf8662b8f1045d55d27ff36c138a96f8d4a7",
+      "url": "https://github.com/QWTFDTT/graphite-vk/releases/download/v1.2.6/Graphite-1.2.6-armeabi-v7a.apk"
     },
     {
-      "name": "Graphite-1.0.0-universal.apk",
-      "sha256": "b4a3bfd058dc484dc044f631ceefc096c32e16957041676eba899cdc09b62b85",
-      "url": "https://obj-geneva-expenditures-cassette.trycloudflare.com/Graphite-1.0.0-universal.apk"
+      "name": "Graphite-1.2.6-universal.apk",
+      "bytes": 45864984,
+      "sha256": "c0551f9fe54e7160c721f755fc610cf1d7ad4c67d845b7b66bb11c2b413b76c4",
+      "url": "https://github.com/QWTFDTT/graphite-vk/releases/download/v1.2.6/Graphite-1.2.6-universal.apk"
     },
     {
-      "name": "Graphite-1.0.0-x86_64.apk",
-      "sha256": "9670daca52098175759c00a09d1c5b9e1dcb0ba5e4a9c3af139f7602c3d16c90",
-      "url": "https://obj-geneva-expenditures-cassette.trycloudflare.com/Graphite-1.0.0-x86_64.apk"
+      "name": "Graphite-1.2.6-x86_64.apk",
+      "bytes": 30079753,
+      "sha256": "edd18e625203832b12b907d664406b5e8ef5795b93913ec4ce42aa18e6a6a320",
+      "url": "https://github.com/QWTFDTT/graphite-vk/releases/download/v1.2.6/Graphite-1.2.6-x86_64.apk"
     }
   ],
-  "publicationAttempt": 5
+  "tag": "v1.2.6",
+  "title": "Graphite 1.2.6",
+  "device_validation": "pending"
 }

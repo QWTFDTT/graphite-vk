@@ -1,21 +1,18 @@
-"""Current source-wiring guards; supersede the retired one-off 1.2.3 publisher."""
+"""Guards for the maintained CI, not retired version-specific publishers."""
 import pathlib,unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 class ReleasePipelineTests(unittest.TestCase):
- def setUp(self):self.workflow=(ROOT/'.github/workflows/qa-stability124.yml').read_text()
- def test_push_trigger_matches_explicit_qa_request(self):
-  self.assertIn('paths: [tooling/qa124-request.json]',self.workflow)
-  self.assertNotIn('publish-admin123.yml',self.workflow)
- def test_qa_runs_from_trusted_main_and_checks_workflow_tree(self):
-  self.assertIn("if: github.ref == 'refs/heads/main'",self.workflow)
-  self.assertIn('git diff --exit-code origin/main HEAD -- .github/workflows',self.workflow)
-  self.assertIn('ref: fix/stability-1.2.4',self.workflow)
- def test_pinned_tls_and_exact_manifest_are_required(self):
-  self.assertIn('--cacert tooling/release123-ca.pem',self.workflow)
-  self.assertIn('cmp tooling/release124.json /tmp/release124.json',self.workflow)
-  self.assertIn("ssl.create_default_context(cafile='tooling/release123-ca.pem')",self.workflow)
-  self.assertNotIn('--insecure',self.workflow)
- def test_emulator_gate_precedes_downloadable_artifact_and_not_release(self):
-  self.assertLess(self.workflow.index('python3 tooling/graphite_smoke_124.py'),self.workflow.index('uses: actions/upload-artifact@v4'))
-  self.assertNotIn('gh release create',self.workflow)
-  self.assertNotIn('--clobber',self.workflow)
+ def setUp(self): self.workflow=(ROOT/'.github/workflows/ci.yml').read_text()
+ def test_current_main_and_pull_requests_are_tested(self):
+  self.assertIn('branches: [main]',self.workflow)
+  self.assertIn('pull_request:',self.workflow)
+ def test_checks_have_read_only_permissions(self):
+  self.assertIn('contents: read',self.workflow)
+  self.assertNotIn('contents: write',self.workflow)
+ def test_native_race_and_python_regressions_are_required(self):
+  self.assertIn('go test -race -count=1 -timeout=300s ./...',self.workflow)
+  self.assertIn('go test -race -count=1 -timeout=180s ./server/...',self.workflow)
+  self.assertIn('python3 -m unittest discover -s tests -v',self.workflow)
+ def test_ci_cannot_publish_or_overwrite_releases(self):
+  for forbidden in ['gh release create','gh release upload','--clobber','ARTIFACT_BASE','--insecure']:
+   self.assertNotIn(forbidden,self.workflow)
