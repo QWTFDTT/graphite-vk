@@ -1,0 +1,59 @@
+name: Publish verified Graphite 1.2.8
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish128-once.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-graphite-128
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.repository == 'QWTFDTT/graphite-vk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go_client/go.mod
+          cache-dependency-path: |
+            go_client/go.sum
+            go.sum
+      - name: Native and updater regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd go_client && go test -race -count=1 -timeout=300s ./...)
+          go test -race -count=1 -timeout=180s ./server/...
+          python3 -m unittest discover -s tests -v
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify signatures, version, server hashes and publish immutable artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tooling/verify-publish128.py | tee publish128.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: publication128-proof
+          path: |
+            publication128-result.json
+            publish128.log
+          if-no-files-found: ignore
+          retention-days: 30
