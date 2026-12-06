@@ -133,8 +133,12 @@ func TestReconnectDTLSTURNBadConfigReleasesSession(t *testing.T) {
 				if _, e := c.Write([]byte(reply)); e != nil {
 					return
 				}
-				// Wait for the client to close instead of inducing an EOF to hide a leak.
-				c.Read(buf)
+				// Successful configs also require the real server admission exchange.
+				n, readErr := c.Read(buf)
+				if readErr == nil && string(buf[:n]) == "READY" {
+					c.Write([]byte("READY_OK"))
+					c.Read(buf)
+				}
 			}(c)
 		}
 	}()

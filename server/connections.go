@@ -314,10 +314,16 @@ func handleConn(ctx context.Context, clientConn net.Conn, wgEndpoint string, wgD
 		uc.SetWriteBuffer(2 * 1024 * 1024)
 	}
 
-	if _, err := wgConn.Write(firstPacket); err != nil {
-		return
+	// Idle paths send keepalive as their first packet after AUTH/READY too.
+	// Acknowledge it here, not only inside the established proxy loop.
+	if len(firstPacket) > 0 && firstPacket[0] == 0xFF {
+		answerKeepalive(clientConn, len(firstPacket))
+	} else {
+		if _, err := wgConn.Write(firstPacket); err != nil {
+			return
+		}
+		atomic.AddInt64(&totalBytesFromClient, int64(len(firstPacket)))
 	}
-	atomic.AddInt64(&totalBytesFromClient, int64(len(firstPacket)))
 
 	// Трекинг онлайн-статуса
 	if connDeviceID != "" {
@@ -337,10 +343,11 @@ func handleConn(ctx context.Context, clientConn net.Conn, wgEndpoint string, wgD
 	pctx, pcancel := context.WithCancel(ctx)
 	defer pcancel()
 
-	context.AfterFunc(pctx, func() {
-		clientConn.SetDeadline(time.Now())
-		wgConn.SetDeadline(time.Now())
-	})
+	// Deadlines are reversible: a racing reader can overwrite an expired
+	// deadline with its next 30-minute deadline, retaining worker quota on
+	// reconnect. Closing the owned transports is irreversible.
+	stopProxyClose := closeProxyOnCancel(pctx, clientConn, wgConn)
+	defer stopProxyClose()
 
 	var proxyWg sync.WaitGroup
 	proxyWg.Add(2)
@@ -429,4 +436,13 @@ func answerKeepalive(conn net.Conn, n int) {
 		return
 	}
 	_, _ = conn.Write(keepalivePong)
+}
+
+// Close WG first so a stalled transport close cannot retain server capacity.
+// The caller still owns deferred Close; net.Conn.Close is safe to repeat.
+func closeProxyOnCancel(ctx context.Context, clientConn, wgConn net.Conn) func() bool {
+	return context.AfterFunc(ctx, func() {
+		_ = wgConn.Close()
+		_ = clientConn.Close()
+	})
 }

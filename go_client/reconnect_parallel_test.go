@@ -163,6 +163,12 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 					if err != nil {
 						return
 					}
+					if string(b[:n]) == "READY" {
+						if _, err = c.Write([]byte("READY_OK")); err != nil {
+							return
+						}
+						continue
+					}
 					if _, err = c.Write(b[:n]); err != nil {
 						return
 					}
@@ -187,16 +193,16 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 				done := make(chan error, workers)
 				for id := 0; id < workers; id++ {
 					go func(id int) {
-						delivered, err := RunSession(ctx, &TurnParams{Transport: "tcp", WrapKey: key, ObfsMode: "audio"}, peer, d, "9000", true, configs, id,
+						delivered, err := RunSession(ctx, &TurnParams{Transport: "tcp", WrapKey: key, ObfsMode: "audio"}, peer, d, "9000", id == 0, configs, id,
 							&Credentials{User: "u", Pass: "p", TurnURLs: []string{relay}, CacheStreamID: 4000 + id}, "fixture-device", "fixture-pass", stats, nil)
-						if !delivered && err == nil {
+						if id == 0 && !delivered && err == nil {
 							err = fmt.Errorf("session did not deliver config")
 						}
 						done <- err
 					}(id)
 				}
 				timeout := time.NewTimer(15 * time.Second)
-				for id := 0; id < workers; id++ {
+				for id := 0; id < 1; id++ {
 					select {
 					case conf := <-configs:
 						if conf != strings.TrimSpace(reconnectTestConfig) {
@@ -208,6 +214,17 @@ func TestReconnectTCPWrappedDTLSParallelWorkers(t *testing.T) {
 						t.Fatal("parallel reconnect did not deliver every config")
 					}
 				}
+				// Actual app topology: only one config publisher, but every
+				// path must confirm its own admission before joining dispatch.
+				readyDeadline := time.Now().Add(10 * time.Second)
+				for stats.ActiveConnections.Load() != int32(workers) && time.Now().Before(readyDeadline) {
+					time.Sleep(time.Millisecond)
+				}
+				if stats.ActiveConnections.Load() != int32(workers) {
+					cancel()
+					t.Fatal("not every path was admitted")
+				}
+
 				timeout.Stop()
 				// Give all registered writers real application data before STOP.
 				deadline := time.Now().Add(time.Second)
