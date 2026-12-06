@@ -51,10 +51,15 @@ class TunnelService : Service() {
     private val activeNetworks: MutableSet<Network> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val networkFingerprints = java.util.concurrent.ConcurrentHashMap<Network, String>()
     private var lastUnderlyingFingerprint = ""
+    private var lastUnderlyingFingerprintChangedAtMs = 0L
     private var isTunnelPaused = false
     private var recoveringFromNetworkLoss = false
     private var lastVpnReconnectAttemptMs = 0L
     private var wasOnWifi = false
+
+    // Anti-flap: network-driven reconnects should be rare and only after stability.
+    private val networkRecoveryCooldownMs = 90_000L
+    private val networkStabilityWindowMs = 15_000L
 
     override fun onCreate() {
         super.onCreate()
@@ -476,6 +481,7 @@ class TunnelService : Service() {
         }
         if (fingerprint == lastUnderlyingFingerprint) return
         lastUnderlyingFingerprint = fingerprint
+        lastUnderlyingFingerprintChangedAtMs = System.currentTimeMillis()
         handleNetworkChange()
     }
 
@@ -537,10 +543,38 @@ class TunnelService : Service() {
 
     private suspend fun performNetworkRecovery(reason: String) {
         if (!TunnelManager.running.value || isTunnelPaused || !hasValidatedUnderlyingNetwork()) return
-        lastNetworkRecoveryAttemptMs = System.currentTimeMillis()
+
+        val now = System.currentTimeMillis()
+        // Cooldown: do not spam reconnects on network flaps.
+        if (now - lastNetworkRecoveryAttemptMs < networkRecoveryCooldownMs) {
+            val left = (networkRecoveryCooldownMs - (now - lastNetworkRecoveryAttemptMs)).coerceAtLeast(0L) / 1000
+            TunnelManager.addNetworkLog("[СЕТЬ] Пропускаем восстановление ($reason): cooldown ещё ${left}s")
+            return
+        }
+
+        // Stability: wait until underlying fingerprint has been stable for a bit.
+        val stableForMs = if (lastUnderlyingFingerprintChangedAtMs == 0L) {
+            Long.MAX_VALUE
+        } else {
+            now - lastUnderlyingFingerprintChangedAtMs
+        }
+        if (stableForMs < networkStabilityWindowMs) {
+            val left = ((networkStabilityWindowMs - stableForMs).coerceAtLeast(0L)) / 1000
+            TunnelManager.addNetworkLog("[СЕТЬ] Пропускаем восстановление ($reason): сеть ещё стабилизируется (${left}s)")
+            return
+        }
+
+        // If tunnel looks healthy, avoid full forced reconnect.
+        if (TunnelManager.hasRecentTransportActivity(45_000L)) {
+            TunnelManager.addNetworkLog("[СЕТЬ] Сеть изменилась ($reason), но туннель активен — не переподключаемся.")
+            lastNetworkRecoveryAttemptMs = now
+            return
+        }
+
+        lastNetworkRecoveryAttemptMs = now
         updateNotification("Переподключение...")
-        TunnelManager.addNetworkLog("[СЕТЬ] Пересоздаём VPN и транспорт для новой сети.")
-        TunnelManager.reconnectAll(reason, force = true)
+        TunnelManager.addNetworkLog("[СЕТЬ] Переподключаем транспорт для новой сети ($reason).")
+        TunnelManager.reconnectAll(reason, force = false, preserveVpn = true)
     }
 
     private fun hasValidatedUnderlyingNetwork(): Boolean {

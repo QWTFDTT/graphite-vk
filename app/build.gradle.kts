@@ -24,7 +24,7 @@ android {
         minSdk = 28
         targetSdk = 36
         versionCode = 13
-        versionName = "1.2.8"
+        versionName = "1.2.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -175,7 +175,7 @@ tasks.register("generateServerUpdateManifest") {
     dependsOn("buildServerAsset", "buildServerAssetArm64")
     doLast {
         fun sha(name:String):String = MessageDigest.getInstance("SHA-256").digest(rootDir.resolve("app/src/main/assets/$name").readBytes()).joinToString("") { "%02x".format(it) }
-        rootDir.resolve("app/src/main/assets/server-update.json").writeText("""{"revision":"1.2.8","sha256":{"server":"${sha("server")}","server-arm64":"${sha("server-arm64")}"}}"""+"\n")
+        rootDir.resolve("app/src/main/assets/server-update.json").writeText("""{"revision":"1.2.9","sha256":{"server":"${sha("server")}","server-arm64":"${sha("server-arm64")}"}}"""+"\n")
     }
 }
 
