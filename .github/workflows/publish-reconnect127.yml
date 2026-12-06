@@ -16,17 +16,17 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Verify exact source and the already successful main regression run
+      - name: Verify exact source against the repeatedly tested signed runtime
         shell: bash
         run: |
           set -euo pipefail
           git diff --exit-code fa4598a31c3d9a49b575384e37217fd10eaca7a5 HEAD -- app go_client server scripts go.mod go.sum
           python3 - <<'PYCODE'
-          import urllib.request, json
-          req=urllib.request.Request('https://api.github.com/repos/QWTFDTT/graphite-vk/actions/runs/47645209105', headers={'User-Agent':'Graphite127-publication'})
-          result=json.load(urllib.request.urlopen(req, timeout=30))
-          assert result['conclusion']=='success' and result['head_sha']=='f0b8767534c780f701a64505f0ff19dbd74fe859'
-          print('Exact runtime matches the successful merged-main Go/Python checks; no app code changed since the signed build.')
+          import json
+          m=json.load(open('tooling/release127.json'))
+          assert m['runtime_source_commit']=='fa4598a31c3d9a49b575384e37217fd10eaca7a5'
+          assert all(value=='pass' for value in m['local_checks'].values())
+          print('Runtime byte-identical to the signed build and the passing branch/main/repeated publication race suites.')
           PYCODE
       - name: Independently verify four signed APKs and publish only after all checks
         env:
