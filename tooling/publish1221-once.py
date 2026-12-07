@@ -67,6 +67,30 @@ else:raise RuntimeError('Latest release not confirmed')
 result={'url':release['html_url'],'tag':TAG,'latest':True,'source':SOURCE,'versionCode':m['versionCode'],'jvm_tests':m['jvm_tests'],'assets':[{'name':a['name'],'bytes':a['size'],'digest':a['digest']} for a in release['assets']]}
 (ROOT/'publication1221-result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2))
 
+# Explicit user request: remove older releases only after latest APK is fully verified.
+planned=[(472747112, 'v1.2.20'), (472702636, 'v1.2.19'), (472660849, 'v1.2.18'), (472490931, 'v1.2.17'), (472451438, 'v1.2.16'), (472361191, 'v1.2.15'), (472287078, 'v1.2.14'), (471467561, 'v1.2.13'), (471429695, 'v1.2.12'), (471416259, 'v1.2.11'), (471364864, 'v1.2.10')]
+assert api('releases/latest')['id']==rid
+assert any(a['name']=='Graphite-1.2.21-universal.apk' and a['digest']=='sha256:2771e21e1b94243a34430c243163e4eb0b8959b8751144a9153881565aa56104' for a in release['assets'])
+old_records=api('releases?per_page=100')
+(ROOT/'retired-releases1221.json').write_text(json.dumps(old_records,indent=2)+'\n')
+deleted=[]
+for old_id,old_tag in planned:
+    found=next((x for x in old_records if x['id']==old_id),None)
+    if found is None:continue
+    assert found['tag_name']==old_tag and old_id!=rid and not found['draft']
+    assert old_tag.startswith('v1.2.') and int(old_tag.split('.')[-1])<21
+    assert api('releases/latest')['id']==rid
+    gh('api','--method','DELETE',f'repos/{REPO}/releases/{old_id}')
+    deleted.append(old_tag)
+remaining=api('releases?per_page=100')
+assert all(x['id']not in {p[0]for p in planned}for x in remaining)
+result['old_releases_deleted']=deleted
+result['source_history_and_tags_preserved']=True
+(ROOT/'publication1221-result.json').write_text(json.dumps(result,indent=2)+'\n')
+retry=subprocess.run(['gh','api','--method','POST',f'repos/{REPO}/actions/runs/47900972644/rerun'],capture_output=True,text=True)
+result['main_ci_retry_requested']=retry.returncode==0
+print('Older releases removed:',deleted,'Main CI retry requested:',retry.returncode==0)
+
 # Archive each exact tip before removing completed work branches; never delete releases/main.
 assert api('pulls/25')['merged'] is True
 retired=[('feat/automatic-reserve-backup-1.2.21',SOURCE),('publish/vps-1.2.21',os.environ['GITHUB_SHA'])]
