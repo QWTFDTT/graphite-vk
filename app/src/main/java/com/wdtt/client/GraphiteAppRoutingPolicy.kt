@@ -5,6 +5,11 @@ data class GraphiteAppRoutePlan(val onlySelected: Boolean, val packages: Set<Str
 data class GraphiteAppRouteSelection(val selected: Set<String>, val forcedVpn: Set<String>)
 
 object GraphiteAppRoutingPolicy {
+    fun editedChoice(mode:String,manual:Set<String>,transport:Set<String>,pkg:String):Set<String> {
+        val next=choiceDirectPackages(mode,manual,transport).toMutableSet()
+        if(pkg !in transport&&!next.add(pkg))next.remove(pkg)
+        return next+transport
+    }
     fun choiceDirectPackages(mode:String,manual:Set<String>,transport:Set<String>):Set<String> = when(mode) {
         "full" -> transport
         "manual" -> manual + transport

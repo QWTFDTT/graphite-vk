@@ -8,4 +8,4 @@ class Bootstrap1217(unittest.TestCase):
  def test_refresh_stays_on_selected_local_route(self):
   s=(J/'GraphiteServerTurn.kt').read_text();self.assertIn('hashes.all{it in localHashes}',s);self.assertIn('cfg.activeServerId.value==localAdminId',s)
  def test_network_only_fallback_keeps_identity_checks(self):
-  s=(J/'GraphiteServerTurn.kt').read_text();self.assertIn('if(!GraphiteBootstrapPolicy.networkFailure(e))throw e',s);self.assertIn('catch(e:CancellationException){throw e}',s)
+  s=(J/'GraphiteServerTurn.kt').read_text();self.assertIn('GraphiteBootstrapPolicy.networkFallback(primary=',s);self.assertIn('pin==server.adminCertPin',s);self.assertIn('catch(e:CancellationException){throw e}',s)

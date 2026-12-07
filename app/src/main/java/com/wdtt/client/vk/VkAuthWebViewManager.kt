@@ -413,6 +413,7 @@ object VkAuthWebViewManager {
             logAuth("Открываем WebView…")
         } else {
             logAuth("Нет сессии VK — нужен вход")
+            if(!allowInteractive)return Result.failure(IllegalStateException("Нужен вход VK в открытом приложении"))
         }
 
         return runJoinCall(context, cleanHash)

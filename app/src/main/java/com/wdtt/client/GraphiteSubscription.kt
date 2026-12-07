@@ -119,7 +119,7 @@ object GraphiteSubscriptions {
             GraphiteConfig.get(context).selectVpnSource(if(adminManaged)"admin" else "subscription")
             Result.success(calls)
         } catch(e:CancellationException){throw e}
-        catch(e:Exception){Result.failure(IllegalArgumentException(e.message?:"Не удалось импортировать подписку"))}
+        catch(e:Exception){Result.failure(IllegalArgumentException(e.message?:"Не удалось импортировать подписку",e))}
     }
 }
 

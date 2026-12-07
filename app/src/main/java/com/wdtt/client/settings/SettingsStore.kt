@@ -910,10 +910,11 @@ class SettingsStore(context: Context) {
         if(pkg in transport)return
         dataStore.edit { prefs ->
             val raw=prefs[ROUTING_MANUAL_1214]
-            val apps=(if(raw!=null)GraphiteAppRoutingPolicy.parse(raw) else GraphiteRuApps.packages + GraphiteAppRoutingPolicy.legacyDirectExceptions(
-                GraphiteAppRoutingPolicy.parse(prefs[EXCLUDED_APPS] ?: ""),prefs[IS_WHITELIST] ?: false)).toMutableSet()
-            if(!apps.add(pkg))apps.remove(pkg)
+            val manual=if(raw!=null)GraphiteAppRoutingPolicy.parse(raw) else GraphiteRuApps.packages + GraphiteAppRoutingPolicy.legacyDirectExceptions(
+                GraphiteAppRoutingPolicy.parse(prefs[EXCLUDED_APPS] ?: ""),prefs[IS_WHITELIST] ?: false)
+            val apps=GraphiteAppRoutingPolicy.editedChoice(normalizeRoutingMode(prefs[ROUTING_MODE_1214]),manual,transport,pkg)
             prefs[ROUTING_MANUAL_1214]=apps.sorted().joinToString(",")
+            prefs[ROUTING_MODE_1214]="manual"
         }
     }
     suspend fun effectiveBypassRules():String = if(routingMode.first()=="full") "" else bypassRoutes.first()
