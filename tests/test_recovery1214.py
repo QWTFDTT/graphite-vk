@@ -11,6 +11,6 @@ class Recovery1214(unittest.TestCase):
   s=(J/'GraphiteAdminBridge.kt').read_text();s=s[s.index('    suspend fun updateManagement('):s.index('    private suspend fun installControl(')]
   self.assertIn('require(before.nativeAdmin)',s);self.assertIn('installControl(',s);self.assertNotIn('wdtt-server',s)
  def test_network_transport_and_persistent_start_error_are_exposed(self):
-  s=(J/'GraphiteApp.kt').read_text();self.assertIn('store.saveTurnTransport(value)',s);self.assertIn('startIssue?.let',s)
+  s=(J/'GraphiteApp.kt').read_text();self.assertIn('store.saveTurnTransport(value)',s);self.assertIn('val issue=startIssue?:error',s)
  def test_routing_selection_is_explicit_and_manual_only(self):
   s=(J/'GraphiteApp.kt').read_text();self.assertIn('"auto" to "Автоматически"',s);self.assertIn('"full" to "Весь трафик через VPN"',s);self.assertIn('"manual" to "Выбрать приложения"',s);self.assertIn('mode=="manual"&&app.pkg !in transport',s)

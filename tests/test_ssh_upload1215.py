@@ -8,6 +8,6 @@ class SshUpload1215(unittest.TestCase):
   s=(J/'GraphiteSshUpload.kt').read_text();self.assertIn('sha256sum -c -',s);self.assertIn('umask 077',s);self.assertIn('session.isConnected',s)
   self.assertIn('StrictHostKeyChecking","yes"',(J/'GraphiteAdminBridge.kt').read_text())
  def test_preparation_is_bounded_and_not_reported_as_off(self):
-  s=(J/'GraphiteApp.kt').read_text();self.assertIn('busy->"Подготовка подключения"',s);self.assertIn('withTimeout(180000L)',s);self.assertIn('TimeoutCancellationException',s)
+  s=(J/'GraphiteApp.kt').read_text();self.assertIn('busy->"Подготовка"',s);self.assertIn('withTimeout(180000L)',s);self.assertIn('TimeoutCancellationException',s)
  def test_admin_preparation_displays_selected_host(self):
   s=(J/'GraphiteServerTurn.kt').read_text();self.assertIn('Связь с админкой ${server.ip}:56002',s)

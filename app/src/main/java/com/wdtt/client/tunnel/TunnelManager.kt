@@ -643,8 +643,8 @@ object TunnelManager {
                         50,
                         true
                     )
-                    abortStart(isSwitching, "DNS недоступен")
-                    return@launch
+                    updateLog("go_dns_advisory", "[СЕТЬ] Предварительная DNS-проба не подтверждает недоступность VK; продолжаем реальное подключение", 50, true)
+                    advanceConnectionPipeline(ConnectionStep.DNS, ConnectionStep.VK)
                 } else {
                     updateLog("go_dns_precheck_ok", "[СЕТЬ] DNS доступен: ${dnsProbe.statusText}", 1, false)
                     advanceConnectionPipeline(ConnectionStep.DNS, ConnectionStep.VK)
@@ -744,6 +744,7 @@ object TunnelManager {
                 } else {
                     updateLog("critical_start_error", "Критическая ошибка запуска: ${e.message}", 99, true)
                     e.printStackTrace()
+                    lastFatalError.value="Ошибка запуска: ${e.message}"
                     finishConnectingFailed()
                 }
             }
@@ -755,6 +756,7 @@ object TunnelManager {
         if (isSwitching) {
             handleSwitchingStartFailed(message)
         } else {
+            lastFatalError.value=message
             finishConnectingFailed()
         }
     }

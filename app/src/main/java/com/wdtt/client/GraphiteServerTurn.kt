@@ -4,6 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebSettings
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -18,6 +22,9 @@ import org.json.JSONObject
 object GraphiteServerTurn {
     private val mutex=Mutex()
     private data class Allocation(val creds:Map<String,VkTurnCreds>,val expires:Long,val calls:Int,val workers:Int,val requested:Int)
+    private var localAdminId=""
+    private var localAdminLink=""
+    private var localHashes=emptySet<String>()
     private var cachedLink=""
     private var cachedUntil=0L
     private var cached=emptyMap<String,VkTurnCreds>()
@@ -82,9 +89,37 @@ object GraphiteServerTurn {
         }
     }
 
+    private suspend fun localCredentials(context:Context,hashes:List<String>):Map<String,VkTurnCreds> = coroutineScope {
+        val gate=kotlinx.coroutines.sync.Semaphore(4)
+        val pairs=hashes.distinct().map{h->async{gate.withPermit{h to VkApiJoin.join(context,h).getOrNull()}}}.awaitAll()
+        val result=pairs.mapNotNull{(h,c)->c?.let{h to it}}.toMap()
+        require(result.isNotEmpty()){"VK не выдал свежие параметры резервного подключения. Нужен действующий вход VK на этом телефоне или доступ к админке."}
+        result
+    }
+    suspend fun prepareLocalAdmin(context:Context,server:ManagedServer,onProgress:(String)->Unit)=withContext(Dispatchers.IO){
+        mutex.withLock {
+            val cfg=GraphiteConfig.get(context);val store=SettingsStore(context)
+            val link=cfg.subscription.value;val uri=Uri.parse(link)
+            val pin=Uri.parse("https://local.invalid/?"+uri.encodedFragment.orEmpty()).getQueryParameter("pin").orEmpty()
+            val peer=Uri.parse("https://"+store.peer.first())
+            val hashes=store.vkHashes.first().split(',').map{stripVkUrlStatic(it.trim())}.filter{it.matches(Regex("[A-Za-z0-9_-]{16,1024}"))}.distinct()
+            require(GraphiteBootstrapPolicy.allowLocal(cfg.role.value,cfg.vpnSource.value,
+                uri.scheme=="https"&&uri.host==server.ip&&peer.host==server.ip&&uri.path?.matches(Regex("/sub/[a-f0-9]{64}"))==true,
+                pin==server.adminCertPin&&pin.startsWith("sha256/"),store.connectionPassword.first().isNotBlank(),hashes.size,VkAuthWebViewManager.hasVkSessionCookie())){
+                "Админка ${server.ip}:56002 недоступна. Для резервного запуска нужны ранее сохранённый личный доступ этого сервера, его звонки и действующий вход VK на телефоне."
+            }
+            onProgress("Админка недоступна. Получение свежих параметров напрямую у VK…")
+            val creds=localCredentials(context,hashes)
+            require(cfg.subscription.value==link&&cfg.activeServerId.value==server.id&&cfg.vpnSource.value=="admin"){"Профиль изменился. Повторите подключение."}
+            localAdminId=server.id;localAdminLink=link;localHashes=hashes.toSet()
+            cachedLink=link;cached=creds;cachedUntil=System.currentTimeMillis()+240000
+            cfg.preparedCalls.value=creds.size;cfg.assignedCalls.value=hashes.size
+        }
+    }
     suspend fun prepareStart(context:Context,onProgress:(String)->Unit={})=withContext(Dispatchers.IO){
         mutex.withLock {
             val cfg=GraphiteConfig.get(context)
+            localAdminId="";localAdminLink="";localHashes=emptySet()
             val link=cfg.subscription.value
             require(link.isNotBlank()){"Сначала добавьте подписку"}
             onProgress("Подготовка VK TURN на сервере…")
@@ -106,6 +141,14 @@ object GraphiteServerTurn {
             if(!force&&cachedLink==link&&System.currentTimeMillis()+15000<cachedUntil){
                 val found=cached.filterKeys{it in hashes}
                 if(found.size==hashes.distinct().size)return@withLock found
+            }
+            val cfg=GraphiteConfig.get(context)
+            if(localAdminId.isNotBlank()&&localAdminLink==link&&cfg.activeServerId.value==localAdminId&&cfg.role.value=="admin"&&cfg.vpnSource.value=="admin"){
+                require(hashes.isNotEmpty()&&hashes.all{it in localHashes}){"Профиль звонков изменился. Повторите подключение."}
+                val creds=localCredentials(context,hashes)
+                require(cfg.subscription.value==link&&cfg.activeServerId.value==localAdminId&&cfg.vpnSource.value=="admin"){"Профиль изменился"}
+                cachedLink=link;cached=creds;cachedUntil=System.currentTimeMillis()+240000
+                return@withLock creds
             }
             val (creds,expiry)=fetch(context,hashes.singleOrNull(),force=force)
             require(GraphiteConfig.get(context).subscription.value==link){"Подписка изменилась. Повторите подключение."}
@@ -185,7 +228,13 @@ object GraphiteAdminVpn {
             ?:error("Откройте «Админка» и подключите свой сервер")
         require(server.adminApiToken.isNotBlank()&&server.adminCertPin.isNotBlank()){"Сначала подключите защищённую админку"}
         onProgress("Связь с админкой ${server.ip}:56002…")
-        val access=GraphiteServerVkAdmin.request(server,"vpn/prepare",FormBody.Builder().build())
+        val access=try{GraphiteServerVkAdmin.request(server,"vpn/prepare",FormBody.Builder().build())}
+        catch(e:CancellationException){throw e}
+        catch(e:Exception){
+            if(!GraphiteBootstrapPolicy.networkFailure(e))throw e
+            GraphiteServerTurn.prepareLocalAdmin(context,server,onProgress)
+            return@withLock
+        }
         val token=access.optString("subscriptionToken")
         require(token.matches(Regex("[0-9a-f]{64}"))){"Сервер не выдал личный доступ администратора"}
         require(cfg.activeServerId.value.isBlank()||cfg.activeServerId.value==server.id){"Выбран другой сервер. Повторите подключение."}
