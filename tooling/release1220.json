@@ -1,0 +1,85 @@
+{
+  "version": "1.2.20",
+  "versionCode": 24,
+  "package": "net.graphite.vk",
+  "runtime_source_commit": "57c9ea5311f1cd896e27b7a7df3d78a0bb35e1ed",
+  "upstream_teams_source": "d5b1048bf8adceb173bd6bbd6f4b042714a55055",
+  "license": "GPL-3.0",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "server": {
+    "revision": "1.2.8",
+    "sha256": {
+      "server": "7c2895c0220d97cc5ec80b3166317fd7d0d4a569a62d56b8c7fa5a76746d7974",
+      "server-arm64": "6950f97195e7f018072ab704906c228bcf4313aae9117f6214639d819c81a8ed"
+    }
+  },
+  "artifacts": [
+    {
+      "name": "Graphite-1.2.20-arm64-v8a.apk",
+      "bytes": 29570083,
+      "sha256": "f8ecc224b40c395cb2a2458febab743e4998c6de4f2f6a86ef941a048da487c1"
+    },
+    {
+      "name": "Graphite-1.2.20-armeabi-v7a.apk",
+      "bytes": 30133931,
+      "sha256": "e79ce5fe9a8dfa4223e464085ad4d60de375f24b39bd4755bff9f33d9f5764ff"
+    },
+    {
+      "name": "Graphite-1.2.20-x86_64.apk",
+      "bytes": 30283569,
+      "sha256": "9ec55f80af59c626176050d38a60865d941e60421c2d6e13489aff222f5db5af"
+    },
+    {
+      "name": "Graphite-1.2.20-universal.apk",
+      "bytes": 46137142,
+      "sha256": "f4a408b49cb236edd8e94a3969ba57da0db496f307fe4cf81a7513206c6072e3"
+    }
+  ],
+  "jvm_tests": 178,
+  "jvm_failures": 0,
+  "python_tests": 158,
+  "go_tests_passed": true,
+  "server_tests_passed": true,
+  "device_validation": "not_performed",
+  "multichannel_e2e": {
+    "direct_vps_blocked": true,
+    "independent_guest_groups": true,
+    "android_device_test": false,
+    "control_relay_and_account_turn_ok": true,
+    "cases": [
+      {
+        "case": "teams-2x4-udp",
+        "requested_workers": 8,
+        "https_via_turn": true,
+        "exit_ip": "195.82.146.67",
+        "ready_lines": 8
+      },
+      {
+        "case": "teams-2x4-tcp",
+        "requested_workers": 8,
+        "https_via_turn": true,
+        "exit_ip": "195.82.146.67",
+        "ready_lines": 8
+      },
+      {
+        "case": "account-1x4-udp",
+        "requested_workers": 4,
+        "https_via_turn": true,
+        "exit_ip": "195.82.146.67",
+        "ready_lines": 4
+      }
+    ]
+  },
+  "native_vpn_binary_replaced": false,
+  "default_provider": "vk-teams",
+  "previous_provider_selectable": true,
+  "max_guest_channels": 10,
+  "max_workers_per_channel": 8,
+  "configured_max_workers": 80,
+  "live_test_workers": 8,
+  "offline_personal_profiles": true,
+  "control_relay_tls_passthrough": true,
+  "control_relay_can_decrypt": false,
+  "linear_speed_scaling_guaranteed": false,
+  "universal_network_bypass_guaranteed": false
+}
