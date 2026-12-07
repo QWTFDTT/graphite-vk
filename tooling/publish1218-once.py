@@ -6,7 +6,7 @@ assert m['jvm_tests']>=151 and m['jvm_failures']==0 and m['ru_apps_bypass_defaul
 assert m['ssh_upload_integration']['actual_kotlin_uploader_passed'] and m['ssh_upload_integration']['sftp_failure_reproduced']
 assert m['automatic_app_routing'] and m['routing_controls']=='auto_full_manual' and m['full_mihomo_port'] is False
 subprocess.run(['git','diff','--exit-code',SOURCE,'HEAD','--','app','go_client','server','scripts','tests','go.mod','go.sum'],check=True)
-out=ROOT/'publish1218';out.mkdir(exist_ok=True);context=ssl.create_default_context(cafile=str(ROOT/'tooling/release123-ca.pem'))
+out=ROOT/'publish1218';out.mkdir(exist_ok=True);context=ssl.create_default_context(cafile=str(ROOT/'tooling/release1218-ca.pem'))
 allowed={x['name'] for x in m['artifacts']}|{'release1218.json','SHA256SUMS.txt'}
 for name in sorted(allowed):
  with urllib.request.urlopen('https://31.76.39.127:49192/'+name,context=context,timeout=180) as r:(out/name).write_bytes(r.read())
