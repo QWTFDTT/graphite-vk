@@ -39,6 +39,29 @@ object GraphiteAdminBridge {
         if(server.sshUseKey)jsch.addIdentity("graphite",server.sshPrivateKey.toByteArray(),null,server.sshKeyPassphrase.takeIf{it.isNotBlank()}?.toByteArray())
         val s=jsch.getSession(server.sshLogin.ifBlank{"root"},server.ip,port)
         if(!server.sshUseKey)s.setPassword(server.sshPassword)
+        if(port==22&&server.adminApiToken.isNotBlank()&&server.adminCertPin.isNotBlank()&&GraphiteControlRoute.destination(server.ip,56002)!=null){
+            // End-to-end pinned HTTPS CONNECT to this VPS; SSH host-key verification remains unchanged.
+            s.setSocketFactory(object:com.jcraft.jsch.SocketFactory {
+                override fun createSocket(host:String,port:Int):java.net.Socket {
+                    val raw=GraphiteControlRoute.socketFactory.createSocket()
+                    try{
+                        raw.connect(java.net.InetSocketAddress(host,56002),10000)
+                        val tls=GraphiteHttps.client(server.adminCertPin).sslSocketFactory.createSocket(raw,host,56002,true)as javax.net.ssl.SSLSocket
+                        tls.soTimeout=15000;tls.startHandshake()
+                        val request="CONNECT /admin/ssh HTTP/1.1\r\nHost: $host:56002\r\nAuthorization: Bearer ${server.adminApiToken}\r\nContent-Length: 0\r\n\r\n"
+                        tls.outputStream.write(request.toByteArray(Charsets.US_ASCII));tls.outputStream.flush()
+                        val header=java.io.ByteArrayOutputStream()
+                        while(true){val v=tls.inputStream.read();check(v>=0&&header.size()<8192){"SSH-мост не ответил"};header.write(v);val bytes=header.toByteArray();if(bytes.size>=4&&bytes.takeLast(4)==listOf<Byte>(13,10,13,10))break}
+                        val status=header.toString("US-ASCII").lineSequence().first()
+                        if(listOf(" 404 "," 405 "," 501 ").any{it in status}){tls.close();return java.net.Socket().apply{connect(java.net.InetSocketAddress(host,port),15000)}}
+                        check(status.let{it.startsWith("HTTP/1.1 200 ")||it.startsWith("HTTP/1.0 200 ")}){"Обновите управление VPS: защищённый SSH-мост недоступен"}
+                        tls.soTimeout=0;return tls
+                    }catch(e:Exception){raw.close();throw e}
+                }
+                override fun getInputStream(socket:java.net.Socket)=socket.getInputStream()
+                override fun getOutputStream(socket:java.net.Socket)=socket.getOutputStream()
+            })
+        }
         s.setConfig("StrictHostKeyChecking","yes");s.setConfig("PreferredAuthentications",if(server.sshUseKey)"publickey" else "password,keyboard-interactive")
         s.serverAliveInterval=10000;s.serverAliveCountMax=3
         try{s.connect(20000)}catch(e:Exception){s.disconnect();if(offered!=null)throw GraphiteHostTrust(offered!!);throw IllegalStateException(GraphiteRepairPolicy.sshError(generateSequence(e as Throwable?){it.cause}.joinToString(" "){it.message.orEmpty()},saved!=null))}

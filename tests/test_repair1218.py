@@ -9,7 +9,7 @@ class Repair1218(unittest.TestCase):
   for n in ['tunnel/RawTunVpnService.kt','tunnel/WireGuardHelper.kt']:
    self.assertNotIn('"com.vkontakte.android", "com.vk.calls"',(J/n).read_text())
  def test_entire_preparation_is_inside_failover(self):
-  s=(J/'GraphiteServerTurn.kt').read_text().split('object GraphiteAdminVpn',1)[1];a=s.index('networkFallback(primary=');b=s.index('},reserve=');self.assertIn('GraphiteSubscriptions.import',s[a:b]);self.assertIn('GraphiteServerTurn.prepareStart',s[a:b])
+  s=(J/'GraphiteServerTurn.kt').read_text().split('object GraphiteAdminVpn',1)[1];a=s.index('suspend fun primary()');b=s.index('if(cfg.transportProvider.value=="auto")');self.assertIn('GraphiteSubscriptions.import',s[a:b]);self.assertIn('GraphiteServerTurn.prepareStart',s[a:b])
  def test_refresh_can_change_to_local_and_background_cannot_open_login(self):
   s=(J/'GraphiteServerTurn.kt').read_text();self.assertIn('prepareLocalAdminLocked(context,server,{},allowInteractive=false)',s);self.assertIn('VkAuthWebViewManager.authenticateAll(context,hashes)',s)
   s=(J/'vk/VkAuthWebViewManager.kt').read_text();self.assertIn('if(!allowInteractive)return Result.failure',s)

@@ -14,7 +14,7 @@ class ClientConfigurationWiring(unittest.TestCase):
         self.assertIn('require(cfg.vpnSource.value=="admin")',s)
     def test_start_uses_tested_profile_policy(self):
         s=self.source('GraphiteApp.kt')
-        self.assertIn('graphiteUsesAdminVpn(role,cfg.vpnSource.value)',s)
+        self.assertIn('GraphiteTransport.prepare(ctx)',s);self.assertIn('graphiteUsesAdminVpn(c.role.value,c.vpnSource.value)',self.source('GraphiteTransport.kt'))
         self.assertIn('GraphiteSubscriptionDialog{subscriptionDialog=false}',s)
     def test_server_refresh_updates_actual_account_worker_key(self):
         s=self.source('GraphiteServerTurn.kt')

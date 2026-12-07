@@ -12,6 +12,6 @@ internal object GraphiteOfflineProfile {
         require(!address.host.isNullOrBlank()&&address.userInfo==null)
         require(password.length in 1..1024&&!password.any{it=='\u0000'||it=='\r'||it=='\n'})
         fun enc(value:String)=URLEncoder.encode(value,"UTF-8")
-        return "qwdtt://config?peer="+enc("$authority:56000")+"&pass="+enc(password)+"&name="+enc(label.take(80).ifBlank{"Graphite"})+"&workers="+workers.coerceIn(1,8)+"&calls="+calls.coerceIn(1,10)+"&hashes=graphite_teams_guest_v1&provider=teams"+(if(control.isBlank())"" else "&control="+enc(control))
+        return "qwdtt://config?peer="+enc("$authority:56000")+"&pass="+enc(password)+"&name="+enc(label.take(80).ifBlank{"Graphite"})+"&workers="+workers.coerceIn(1,8)+"&calls="+calls.coerceIn(1,10)+"&hashes=graphite_teams_guest_v1&provider=auto"+(if(control.isBlank())"" else "&control="+enc(control))
     }
 }

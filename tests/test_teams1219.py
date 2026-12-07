@@ -19,4 +19,4 @@ class Teams1219(unittest.TestCase):
  def test_fixed_provider_hosts_and_bounded_creation(self):
   s=(R/'go_client/creds_teams.go').read_text();self.assertIn('u.myteam.vmailru.net',s);self.assertIn('calls.okcdn.ru',s);self.assertIn('RETRY_REQUIRED',s);self.assertIn('PauseUntil',s)
  def test_visible_provider_choice(self):
-  self.assertIn('VK Teams · без аккаунта',(J/'GraphiteApp.kt').read_text());self.assertIn('transport_provider_1219',(J/'GraphiteSubscription.kt').read_text())
+  self.assertIn('TARVIS / VK Teams',(J/'GraphiteApp.kt').read_text());self.assertIn('transport_policy_1221',(J/'GraphiteSubscription.kt').read_text())

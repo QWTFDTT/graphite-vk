@@ -65,6 +65,7 @@ object AdminApiClient {
 
                 override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
                     val certificate = chain?.firstOrNull() ?: throw CertificateException("Server certificate is missing")
+                    certificate.checkValidity()
                     val actual = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
                     if (!MessageDigest.isEqual(expected, actual)) {
                         throw CertificateException("Server certificate does not match saved fingerprint")
@@ -78,6 +79,8 @@ object AdminApiClient {
             OkHttpClient.Builder().socketFactory(GraphiteControlRoute.socketFactory)
                 .sslSocketFactory(sslContext.socketFactory, trustManager)
                 .hostnameVerifier { _, _ -> true }
+                .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+                .callTimeout(25, TimeUnit.SECONDS)
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(8, TimeUnit.SECONDS)
                 .writeTimeout(8, TimeUnit.SECONDS)

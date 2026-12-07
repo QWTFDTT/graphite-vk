@@ -260,6 +260,8 @@ def dispatch(method,path,form=None,host=''):
         if path.startswith('/sub/') and path.endswith('/turn'):
             if method!='POST':raise ApiError(405,'Method not allowed')
             token=path[5:-5];password,hashes,calls,workers=subscription_snapshot(token)
+            hashes=[h for h in hashes if not h.startswith('graphite_teams_guest')]
+            if not hashes:raise ApiError(409,'VK_CALLS_NOT_ASSIGNED')
             requested=form.get('hash','')
             if requested:
                 if requested not in hashes:raise ApiError(403,'VK_CALL_NOT_ASSIGNED')
@@ -316,6 +318,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(200,result)
         except ApiError as e:self.answer(e.status,{'error':e.message})
         except (OSError,ValueError,KeyError,TypeError):self.answer(500,{'error':'Operation unavailable; no credentials were returned'})
+    def do_CONNECT(self):
+        # Fixed loopback SSH only; requires control bearer AND independent SSH authentication.
+        self.close_connection=True
+        try:
+            expected='Bearer '+(ROOT/'admin.token').read_text().strip()
+            if self.path!='/admin/ssh' or not hmac.compare_digest(self.headers.get('Authorization',''),expected):
+                self.answer(403,{'error':'Forbidden'});return
+            import select
+            with socket.create_connection(('127.0.0.1',22),timeout=10)as upstream:
+                self.send_response(200,'Connection Established');self.end_headers();self.wfile.flush()
+                self.connection.settimeout(10);upstream.settimeout(10);last=time.monotonic();deadline=last+600
+                while time.monotonic()<deadline and time.monotonic()-last<120:
+                    pending=self.connection.pending()>0 if isinstance(self.connection,ssl.SSLSocket)else False
+                    ready,_,_=select.select([self.connection,upstream],[],[],0 if pending else 5)
+                    if pending and self.connection not in ready:ready.append(self.connection)
+                    for stream in ready:
+                        data=stream.recv(65536)
+                        if not data:return
+                        (upstream if stream is self.connection else self.connection).sendall(data);last=time.monotonic()
+        except OSError:pass
     do_GET=execute;do_POST=execute
 
 class Server(socketserver.ThreadingMixIn,http.server.HTTPServer):

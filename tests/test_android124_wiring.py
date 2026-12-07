@@ -4,7 +4,7 @@ JAVA=ROOT/'app/src/main/java/com/wdtt/client'
 class Android124Wiring(unittest.TestCase):
  def test_android_consent_precedes_short_lived_turn_fetch(self):
   s=(JAVA/'GraphiteApp.kt').read_text();start=s.index('val activity=MainActivity.currentActivity')
-  self.assertLess(s.index('awaitVpnConsent()',start),s.index('GraphiteServerTurn.prepareStart(ctx)',start))
+  self.assertLess(s.index('awaitVpnConsent()',start),s.index('GraphiteTransport.prepare(ctx)',start))
   self.assertNotIn('MainActivity.currentActivity?.prepareVpnThen',s)
  def test_admin_role_is_committed_only_after_server_connected(self):
   s=(JAVA/'GraphiteApp.kt').read_text();start=s.index('if(mode.isBlank()&&!adminSetup)');end=s.index('    if(setup)',start);flow=s[start:end]
