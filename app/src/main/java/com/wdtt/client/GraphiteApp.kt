@@ -229,10 +229,16 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     val shine by transition.animateFloat(0f,1f,infiniteRepeatable(tween(6000, easing=LinearEasing),RepeatMode.Reverse),label="sheen")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
         Spacer(Modifier.height(16.dp))
-        Text(status,style=MaterialTheme.typography.headlineMedium,color=stateColor)
-        if(busy)Text(startPhase,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(8.dp))
-        Text(if(peer.isBlank())"Добавьте подписку или свой сервер" else peer,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        val headerScale=GraphiteRepairPolicy.headerScale(LocalDensity.current.fontScale)
+        Column(Modifier.fillMaxWidth().height((180*headerScale).dp),horizontalAlignment=Alignment.CenterHorizontally){
+            Box(Modifier.fillMaxWidth().height((72*headerScale).dp),contentAlignment=Alignment.Center){
+                Text(status,style=MaterialTheme.typography.headlineMedium,color=stateColor,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            Box(Modifier.fillMaxWidth().height((72*headerScale).dp),contentAlignment=Alignment.Center){
+                Text(if(busy)startPhase else "",fontSize=14.sp,lineHeight=18.sp,maxLines=3,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(if(peer.isBlank())"Добавьте подписку или свой сервер" else peer,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(32.dp))
         Box(contentAlignment=Alignment.Center,modifier=Modifier.size(216.dp)
             .background(Brush.radialGradient(listOf(Color.White.copy(alpha=if(running).09f else .035f),Color.Transparent)),CircleShape)) {

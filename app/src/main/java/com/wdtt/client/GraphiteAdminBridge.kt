@@ -41,7 +41,7 @@ object GraphiteAdminBridge {
         if(!server.sshUseKey)s.setPassword(server.sshPassword)
         s.setConfig("StrictHostKeyChecking","yes");s.setConfig("PreferredAuthentications",if(server.sshUseKey)"publickey" else "password,keyboard-interactive")
         s.serverAliveInterval=10000;s.serverAliveCountMax=3
-        try{s.connect(20000)}catch(e:Exception){s.disconnect();if(offered!=null)throw GraphiteHostTrust(offered!!);throw IllegalStateException(if(saved!=null&&e.message.orEmpty().contains("HostKey",true))"SSH-ключ изменился. Подключение остановлено." else "SSH: проверьте адрес, логин, порт и пароль")}
+        try{s.connect(20000)}catch(e:Exception){s.disconnect();if(offered!=null)throw GraphiteHostTrust(offered!!);throw IllegalStateException(GraphiteRepairPolicy.sshError(generateSequence(e as Throwable?){it.cause}.joinToString(" "){it.message.orEmpty()},saved!=null))}
         return s
     }
     internal fun exec(session:Session,command:String,timeoutMs:Long=30000):String {
@@ -83,6 +83,36 @@ printf '{"installed":%s,"active":%s,"compatible":%s,"safe_upgrade":%s,"native":%
 """.trimIndent()
             val o=JSONObject(exec(s,"bash -c ${quote(script)}"))
             GraphiteServerState(o.optBoolean("installed"),o.optBoolean("active"),o.optBoolean("compatible"),o.optBoolean("safe_upgrade"),o.optBoolean("native"),o.optString("arch"),String(android.util.Base64.decode(o.optString("token_b64"),android.util.Base64.DEFAULT)).trim(),o.optString("pin"),String(android.util.Base64.decode(o.optString("main_b64"),android.util.Base64.DEFAULT)).trim(),o.optBoolean("server_vk"))
+        }finally{s.disconnect()}
+    }
+    suspend fun diagnostics(context:Context,server:ManagedServer):String=withContext(Dispatchers.IO){
+        val s=session(context,server)
+        try{
+            val script="""
+import json,subprocess,ssl,urllib.request,urllib.error
+
+def run(args):
+ try:return subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,timeout=5).stdout.strip()
+ except Exception:return "unavailable"
+services={u:run(['systemctl','is-active',u]) for u in ['wdtt.service','graphite-control.service']}
+listen=run(['ss','-H','-ltn','sport = :56002'])
+ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT);ctx.check_hostname=False;ctx.verify_mode=ssl.CERT_NONE
+# This unauthenticated localhost diagnostic sends no token or cookie.
+try:
+ with urllib.request.urlopen('https://127.0.0.1:56002/admin/vk/status',context=ctx,timeout=5) as r:code=r.status
+except urllib.error.HTTPError as e:code=e.code
+except Exception:code=0
+space=run(['df','-Pk','/var/lib']).splitlines()
+try:free=int(space[-1].split()[3])
+except Exception:free=-1
+print(json.dumps({'vpn':services['wdtt.service'],'control':services['graphite-control.service'],'listening':bool(listen),'local_http':code,'free_kib':free}))
+""".trimIndent()
+            val o=JSONObject(exec(s,"python3 -c "+quote(script),40000))
+            val vpn=if(o.optString("vpn")=="active")"запущен" else "не запущен"
+            val http=o.optInt("local_http")
+            "Проверен выбранный сервер ${server.ip} по SSH.\nVPN: $vpn.\nАдминка слушает 56002: ${if(o.optBoolean("listening"))"да" else "нет"}.\nЛокальный HTTPS: ${if(http>0)"HTTP $http" else "не отвечает"}.\nСвободно в /var/lib: ${o.optLong("free_kib")/1024} МБ.\n"+
+            if(http in listOf(200,401,403))"Локально админка отвечает. Если с телефона остаётся тайм-аут 56002, проверяйте внешний доступ: сеть телефона и правила VPS. Пароли и ключи этой проверкой не менялись."
+            else "На VPS нужно проверить службу и порт админки. Эта диагностика ничего не переустанавливала и не меняла."
         }finally{s.disconnect()}
     }
     suspend fun updateManagement(context:Context,server:ManagedServer,onProgress:(String)->Unit):ManagedServer = withContext(Dispatchers.IO) {

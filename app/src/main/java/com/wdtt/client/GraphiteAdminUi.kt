@@ -81,7 +81,7 @@ fun GraphiteAdminPage() {
                 val result=AdminApiClient.listPasswords(server.ip,56002,server.adminApiToken)
                 if(ticket==refreshSerial&&selected?.id==server.id)when(result){
                     is AdminApiClient.Result.Success->entries=result.value
-                    is AdminApiClient.Result.Failure->error=result.message
+                    is AdminApiClient.Result.Failure->error=GraphiteRepairPolicy.adminError(result.message,server.ip)
                 }
             } finally {if(ticket==refreshSerial)busy=false}
         }
