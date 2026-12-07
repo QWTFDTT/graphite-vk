@@ -23,8 +23,8 @@ android {
         applicationId = "net.graphite.vk"
         minSdk = 28
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.2.13"
+        versionCode = 18
+        versionName = "1.2.14"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -175,7 +175,12 @@ tasks.register("generateServerUpdateManifest") {
     dependsOn("buildServerAsset", "buildServerAssetArm64")
     doLast {
         fun sha(name:String):String = MessageDigest.getInstance("SHA-256").digest(rootDir.resolve("app/src/main/assets/$name").readBytes()).joinToString("") { "%02x".format(it) }
-        rootDir.resolve("app/src/main/assets/server-update.json").writeText("""{"revision":"1.2.9","sha256":{"server":"${sha("server")}","server-arm64":"${sha("server-arm64")}"}}"""+"\n")
+        val probe = ProcessBuilder(rootDir.resolve("app/src/main/assets/server").absolutePath, "-upgrade-check").start()
+        val metadata = probe.inputStream.bufferedReader().readText()
+        check(probe.waitFor() == 0) { "Server metadata probe failed" }
+        val revision = Regex("\"revision\":\"([0-9.]+)\"").find(metadata)?.groupValues?.get(1)
+            ?: error("Missing server revision")
+        rootDir.resolve("app/src/main/assets/server-update.json").writeText("""{"revision":"$revision","sha256":{"server":"${sha("server")}","server-arm64":"${sha("server-arm64")}"}}"""+"\n")
     }
 }
 

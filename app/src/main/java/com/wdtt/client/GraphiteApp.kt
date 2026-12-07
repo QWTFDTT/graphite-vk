@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -210,6 +211,8 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     val hashes by store.vkHashes.collectAsStateWithLifecycle("")
     var busy by remember{mutableStateOf(false)}
     var startJob by remember{mutableStateOf<Job?>(null)}
+    var startIssue by rememberSaveable{mutableStateOf<String?>(null)}
+    val turnTransport by store.turnTransport.collectAsStateWithLifecycle("tcp")
     var loginBusy by remember{mutableStateOf(false)}
     var loggedIn by remember{mutableStateOf(VkAuthWebViewManager.hasVkSessionCookie())}
     var callBusy by remember{mutableStateOf(false)}
@@ -239,7 +242,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                 .border(1.dp,Color(0xFF555B65),CircleShape).clickable(role=Role.Button) {
                     if(busy||running||connecting||reconnecting){startJob?.cancel();TunnelControl.stop(ctx);busy=false;return@clickable}
                     if(peer.isBlank()&&role!="admin"){onSetup();return@clickable}
-                    busy=true
+                    busy=true;startIssue=null
                     startJob=scope.launch {
                         try {
                             commandMutex.withLock {
@@ -262,7 +265,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                                 delay(1200)
                             }
                         } catch(e:CancellationException){throw e}
-                        catch(e:Exception){Toast.makeText(ctx,e.message?:"Не удалось подключиться",Toast.LENGTH_LONG).show()}
+                        catch(e:Exception){startIssue=e.message?:"Не удалось подключиться"}
                         finally {busy=false}
                     }
                 },contentAlignment=Alignment.Center) {
@@ -280,6 +283,12 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
             if(preparedCalls<assignedCalls)Text("Часть звонков недоступна. Скорость может быть ниже.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(16.dp))
+        if(!running&&!connecting&&!busy){
+            Text("Сеть до VK TURN",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("udp","tcp").forEach{value->FilterChip(selected=turnTransport==value,onClick={scope.launch{store.saveTurnTransport(value)}},label={Text(value.uppercase())})}}
+            Text("Если сеть блокирует UDP, выберите TCP. При проблеме с TCP попробуйте UDP и подключитесь снова.",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        startIssue?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=14.sp,modifier=Modifier.padding(top=12.dp))}
         if(error!=null) Text("Соединение не установлено. Откройте диагностику.",Modifier.padding(top=16.dp),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(24.dp))
     }
@@ -303,76 +312,54 @@ data class GraphiteAppItem(val name:String,val pkg:String,val icon:ImageBitmap,v
 
 @Composable
 private fun RoutingPage(store:SettingsStore) {
-    val ctx=LocalContext.current
-    val raw by store.excludedApps.collectAsStateWithLifecycle("")
-    val legacyWhitelist by store.isWhitelist.collectAsStateWithLifecycle(false)
-    val manual=remember(raw){GraphiteAppRoutingPolicy.parse(raw)}
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope()
+    val mode by store.routingMode.collectAsStateWithLifecycle("auto")
+    val rawManual by store.routingManualApps.collectAsStateWithLifecycle("")
+    val running by TunnelManager.running.collectAsStateWithLifecycle()
+    val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
+    val reconnecting by TunnelManager.isReconnecting.collectAsStateWithLifecycle()
     val transport=remember(ctx.packageName){setOf(ctx.packageName,"com.vkontakte.android","com.vk.calls")}
-    val directPackages=remember(manual,legacyWhitelist,transport){
-        GraphiteAppRoutingPolicy.automaticDirectPackages(manual,legacyWhitelist,transport)
+    val manual=remember(rawManual){GraphiteAppRoutingPolicy.parse(rawManual)}
+    val directPackages=remember(mode,manual,transport){GraphiteAppRoutingPolicy.choiceDirectPackages(mode,manual,transport)}
+    var query by rememberSaveable{mutableStateOf("")};var filter by rememberSaveable{mutableIntStateOf(0)}
+    var chooseMode by rememberSaveable{mutableStateOf(false)};var pending by rememberSaveable{mutableStateOf(false)}
+    var saving by remember{mutableStateOf(false)};var loadError by remember{mutableStateOf<String?>(null)}
+    var apps by remember{mutableStateOf<List<GraphiteAppItem>>(emptyList())};var loading by remember{mutableStateOf(true)}
+    val enabled=!saving&&!loading&&!connecting&&!reconnecting
+    fun change(action:suspend()->Unit){scope.launch{saving=true;loadError=null;try{routingMutex.withLock{action()};pending=running}catch(e:CancellationException){throw e}catch(e:Exception){loadError=e.message?:"Не удалось сохранить маршрут"}finally{saving=false}}}
+    LaunchedEffect(Unit){
+        try{store.migrateAutomaticAppRouting();apps=withContext(Dispatchers.IO){ctx.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
+            .filter{it.packageName!=ctx.packageName}.mapNotNull{a->runCatching{GraphiteAppItem(a.loadLabel(ctx.packageManager).toString(),a.packageName,a.loadIcon(ctx.packageManager).toBitmap(96,96).asImageBitmap(),a.flags and ApplicationInfo.FLAG_SYSTEM!=0)}.getOrNull()}.sortedBy{it.name.lowercase()}}}
+        catch(e:CancellationException){throw e}catch(e:Exception){loadError="Не удалось загрузить приложения"}finally{loading=false}
     }
-    var query by rememberSaveable{mutableStateOf("")}
-    var listFilter by rememberSaveable{mutableIntStateOf(0)}
-    var apps by remember{mutableStateOf<List<GraphiteAppItem>>(emptyList())}
-    var loading by remember{mutableStateOf(true)}
-    var loadError by remember{mutableStateOf<String?>(null)}
-    LaunchedEffect(Unit) {
-        try {
-            store.migrateAutomaticAppRouting()
-            apps=withContext(Dispatchers.IO) {
-                ctx.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
-                    .filter{it.packageName!=ctx.packageName}
-                    .mapNotNull { a -> runCatching {
-                        GraphiteAppItem(a.loadLabel(ctx.packageManager).toString(),a.packageName,a.loadIcon(ctx.packageManager).toBitmap(96,96).asImageBitmap(),a.flags and ApplicationInfo.FLAG_SYSTEM!=0)
-                    }.getOrNull() }.sortedBy{it.name.lowercase()}
-            }
-        } catch(e:CancellationException){throw e}
-        catch(e:Exception){loadError="Не удалось загрузить приложения. Откройте экран ещё раз."}
-        finally{loading=false}
-    }
-    val visible=remember(apps,query,directPackages,listFilter){
-        apps.filter { app -> graphiteRoutingListVisible(
-            app.name,app.pkg,app.system,query,query.isNotBlank(),
-            app.pkg in directPackages,app.pkg in directPackages,listFilter
-        ) }
-    }
-    Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
-        Text("Маршруты",style=MaterialTheme.typography.headlineSmall)
-        Text("Правила встроены и работают автоматически",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,
-            placeholder={Text("Найти приложение",fontSize=16.sp)},
-            leadingIcon={Icon(Icons.Outlined.Search,null)},
-            trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""}){Icon(Icons.Outlined.Close,"Очистить поиск")}},
-            shape=RoundedCornerShape(16.dp),textStyle=MaterialTheme.typography.bodyLarge,
-            modifier=Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-            listOf("Все","Напрямую","Через VPN").forEachIndexed { index,label ->
-                FilterChip(selected=listFilter==index,onClick={listFilter=index},label={Text(label,fontSize=14.sp)},modifier=Modifier.heightIn(min=44.dp))
+    val visible=remember(apps,query,filter,directPackages){apps.filter{a->graphiteRoutingListVisible(a.name,a.pkg,a.system,query,query.isNotBlank(),a.pkg in directPackages,a.pkg in directPackages,filter)}}
+    val modeLabel=when(mode){"full"->"Весь трафик через VPN";"manual"->"Выбранные напрямую";else->"Автоматически"}
+    if(chooseMode)AlertDialog(onDismissRequest={chooseMode=false},title={Text("Маршрутизация")},text={Column{
+        listOf("auto" to "Автоматически","full" to "Весь трафик через VPN","manual" to "Выбрать приложения").forEach{(value,label)->
+            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=enabled){change{store.saveRoutingMode(value)};chooseMode=false},verticalAlignment=Alignment.CenterVertically){
+                RadioButton(selected=mode==value,onClick=null);Spacer(Modifier.width(8.dp));Text(label,fontSize=16.sp)
             }
         }
-        if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-        LazyColumn(modifier=Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(top=4.dp,bottom=12.dp)) {
-            loadError?.let{message->item{Text(message,fontSize=16.sp,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(vertical=24.dp))}}
-            if(!loading&&loadError==null&&visible.isEmpty())item {
-                Text("Приложения не найдены. Измените поиск или фильтр.",modifier=Modifier.padding(vertical=24.dp),fontSize=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items(visible,key={it.pkg}) { app ->
-                val direct=app.pkg in directPackages
-                Row(Modifier.fillMaxWidth().heightIn(min=80.dp).clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF202228)).semantics(mergeDescendants=true){}
-                    .padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Image(app.icon,null,Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(app.name,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=17.sp,fontWeight=FontWeight.Medium)
-                        Text(if(app.pkg in transport)"Напрямую · транспорт VPN" else if(direct)"Напрямую" else "Через VPN",maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Icon(if(direct)Icons.Outlined.NorthEast else Icons.Outlined.Shield,contentDescription=null,modifier=Modifier.size(24.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("В ручном режиме отмеченные приложения идут напрямую. VK — обязательный транспорт подключения и остаётся напрямую в любом режиме.",fontSize=14.sp)
+    }},confirmButton={TextButton(onClick={chooseMode=false}){Text("Закрыть")}})
+    Column(Modifier.fillMaxSize().padding(horizontal=16.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Маршруты",style=MaterialTheme.typography.headlineSmall);Text(modeLabel,fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)};TextButton(enabled=enabled,onClick={chooseMode=true}){Text("Режим")}}
+        if(mode=="manual")Text("Отмеченные — напрямую, остальные — через VPN",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,placeholder={Text("Найти приложение")},leadingIcon={Icon(Icons.Outlined.Search,null)},trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""}){Icon(Icons.Outlined.Close,"Очистить поиск")}},modifier=Modifier.fillMaxWidth().padding(top=8.dp),shape=RoundedCornerShape(16.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("Все","Напрямую","Через VPN").forEachIndexed{i,label->FilterChip(selected=filter==i,onClick={filter=i},label={Text(label,fontSize=14.sp)},modifier=Modifier.heightIn(min=44.dp))}}
+        if(loading||connecting||reconnecting)LinearProgressIndicator(Modifier.fillMaxWidth())
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(top=4.dp,bottom=12.dp)){
+            if(!loading&&visible.isEmpty())item{Text("Приложения не найдены. Измените поиск или фильтр.",fontSize=16.sp,modifier=Modifier.padding(vertical=24.dp))}
+            items(visible,key={it.pkg}){app->val direct=app.pkg in directPackages;val editable=mode=="manual"&&app.pkg !in transport
+                val base=Modifier.fillMaxWidth().heightIn(min=80.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF202228))
+                val row=if(editable)base.toggleable(value=direct,enabled=enabled,role=Role.Checkbox,onValueChange={change{store.toggleManualRoutingApp(app.pkg,transport)}}) else base.semantics(mergeDescendants=true){}
+                Row(row.padding(12.dp),verticalAlignment=Alignment.CenterVertically){Image(app.icon,null,Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)));Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(app.name,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=17.sp,fontWeight=FontWeight.Medium);Text(if(app.pkg in transport)"Напрямую · транспорт VPN" else if(direct)"Напрямую" else "Через VPN",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                    if(editable)Checkbox(direct,null,enabled=enabled) else Icon(if(direct)Icons.Outlined.NorthEast else Icons.Outlined.Shield,null,Modifier.size(24.dp))
                 }
             }
         }
+        loadError?.let{Text(it,fontSize=14.sp,color=MaterialTheme.colorScheme.error)}
+        if(pending&&running)Button(enabled=enabled,onClick={scope.launch{saving=true;try{BypassRoutes.clearResolveCache();TunnelManager.reconnectAll("применение маршрутизации",force=true,preserveVpn=false);pending=false}catch(e:CancellationException){throw e}catch(e:Exception){loadError=e.message}finally{saving=false}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Применить и переподключить")}
     }
 }
 

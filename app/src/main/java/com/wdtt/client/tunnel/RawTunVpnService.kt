@@ -131,7 +131,7 @@ class RawTunVpnService : VpnService() {
             return
         }
         val store = SettingsStore(applicationContext)
-        val raw = runBlocking(Dispatchers.IO) { store.bypassRoutes.first() }
+        val raw = runBlocking(Dispatchers.IO) { store.effectiveBypassRules() }
         diag("Bypass routes raw setting: ${if (raw.isBlank()) "(empty)" else raw}")
         if (raw.isBlank()) {
             runCatching {

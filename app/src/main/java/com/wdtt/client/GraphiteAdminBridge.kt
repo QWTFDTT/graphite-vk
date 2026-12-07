@@ -85,6 +85,11 @@ printf '{"installed":%s,"active":%s,"compatible":%s,"safe_upgrade":%s,"native":%
             GraphiteServerState(o.optBoolean("installed"),o.optBoolean("active"),o.optBoolean("compatible"),o.optBoolean("safe_upgrade"),o.optBoolean("native"),o.optString("arch"),String(android.util.Base64.decode(o.optString("token_b64"),android.util.Base64.DEFAULT)).trim(),o.optString("pin"),String(android.util.Base64.decode(o.optString("main_b64"),android.util.Base64.DEFAULT)).trim(),o.optBoolean("server_vk"))
         }finally{s.disconnect()}
     }
+    suspend fun updateManagement(context:Context,server:ManagedServer,onProgress:(String)->Unit):ManagedServer = withContext(Dispatchers.IO) {
+        val before=inspect(context,server)
+        require(before.nativeAdmin){"Установка не имеет локальной админки WDTT; автоматическая замена управления остановлена"}
+        installControl(context,server,onProgress)
+    }
     private suspend fun installControl(context:Context,server:ManagedServer,onProgress:(String)->Unit):ManagedServer {
         val s=session(context,server);val stage="/tmp/graphite-control-"+UUID.randomUUID().toString()
         try {

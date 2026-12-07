@@ -10,9 +10,9 @@ class Routing1212Layout(unittest.TestCase):
  def test_larger_readable_touch_rows(self):
   for text in ['heightIn(min=80.dp)','Modifier.size(48.dp)','fontSize=17.sp','fontSize=14.sp']:self.assertIn(text,self.s)
   self.assertNotIn('fontSize=12.sp',self.s)
- def test_automatic_screen_needs_no_apply_button(self):self.assertNotIn('Применить и переподключить',self.s)
+ def test_pending_changes_have_explicit_apply(self):self.assertIn('if(pending&&running)',self.s)
  def test_list_does_not_jump_after_toggling(self):self.assertNotIn('sortedByDescending',self.s)
  def test_filters_search_and_empty_state_exist(self):
   self.assertIn('listOf("Все","Напрямую","Через VPN")',self.s);self.assertIn('Приложения не найдены',self.s);self.assertIn('Очистить поиск',self.s)
  def test_parent_merges_read_only_route_for_accessibility(self):
-  self.assertIn('.semantics(mergeDescendants=true)',self.s);self.assertNotIn('.toggleable(',self.s)
+  self.assertIn('.semantics(mergeDescendants=true)',self.s)

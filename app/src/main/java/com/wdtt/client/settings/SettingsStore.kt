@@ -149,6 +149,8 @@ class SettingsStore(context: Context) {
         private val SPLIT_TUNNEL_WHITELIST_MIGRATED = booleanPreferencesKey("split_tunnel_whitelist_migrated")
         /** Обход VPN: IP/CIDR/wildcard/домены, по одному на строку. */
         private val BYPASS_ROUTES = stringPreferencesKey("bypass_routes")
+        private val ROUTING_MODE_1214 = stringPreferencesKey("routing_mode_1214")
+        private val ROUTING_MANUAL_1214 = stringPreferencesKey("routing_manual_1214")
         private val AUTOMATIC_APP_ROUTING_1213 = booleanPreferencesKey("automatic_app_routing_1213")
         private val LEGACY_APP_ROUTES_1213 = stringPreferencesKey("legacy_app_routes_1213")
         private val LEGACY_WHITE_1213 = booleanPreferencesKey("legacy_white_1213")
@@ -897,16 +899,29 @@ class SettingsStore(context: Context) {
         }
     }
 
+    val routingMode: Flow<String> = dataStore.data.map { normalizeRoutingMode(it[ROUTING_MODE_1214]) }
+    val routingManualApps: Flow<String> = dataStore.data.map { prefs ->
+        prefs[ROUTING_MANUAL_1214] ?: (GraphiteRuApps.packages + GraphiteAppRoutingPolicy.legacyDirectExceptions(
+            GraphiteAppRoutingPolicy.parse(prefs[EXCLUDED_APPS] ?: ""),prefs[IS_WHITELIST] ?: false)).sorted().joinToString(",")
+    }
+    private fun normalizeRoutingMode(value:String?):String = if(value in setOf("full","manual"))value!! else "auto"
+    suspend fun saveRoutingMode(value:String) { dataStore.edit { it[ROUTING_MODE_1214]=normalizeRoutingMode(value) } }
+    suspend fun toggleManualRoutingApp(pkg:String,transport:Set<String>) {
+        if(pkg in transport)return
+        dataStore.edit { prefs ->
+            val raw=prefs[ROUTING_MANUAL_1214]
+            val apps=(if(raw!=null)GraphiteAppRoutingPolicy.parse(raw) else GraphiteRuApps.packages + GraphiteAppRoutingPolicy.legacyDirectExceptions(
+                GraphiteAppRoutingPolicy.parse(prefs[EXCLUDED_APPS] ?: ""),prefs[IS_WHITELIST] ?: false)).toMutableSet()
+            if(!apps.add(pkg))apps.remove(pkg)
+            prefs[ROUTING_MANUAL_1214]=apps.sorted().joinToString(",")
+        }
+    }
+    suspend fun effectiveBypassRules():String = if(routingMode.first()=="full") "" else bypassRoutes.first()
     suspend fun appRoutingPlan(transport: Set<String>, forceFullTunnel: Boolean = false): GraphiteAppRoutePlan {
         migrateAutomaticAppRouting()
-        val prefs = dataStore.data.first()
-        val installed = appContext.packageManager.getInstalledApplications(0).map { it.packageName }.toSet()
-        if (forceFullTunnel) return GraphiteAppRoutePlan(false, transport.intersect(installed))
-        // Always add built-in packages, even if an older settings import restores obsolete flags.
-        return GraphiteAppRoutingPolicy.automaticPlan(
-            GraphiteAppRoutingPolicy.parse(prefs[EXCLUDED_APPS] ?: ""), prefs[IS_WHITELIST] ?: false,
-            transport, installed
-        )
+        val installed=appContext.packageManager.getInstalledApplications(0).map{it.packageName}.toSet()
+        val mode=if(forceFullTunnel)"full" else routingMode.first()
+        return GraphiteAppRoutingPolicy.choicePlan(mode,GraphiteAppRoutingPolicy.parse(routingManualApps.first()),transport,installed)
     }
 
     suspend fun saveBypassRoutes(raw: String) {

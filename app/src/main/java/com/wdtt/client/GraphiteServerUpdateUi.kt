@@ -9,10 +9,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 @Composable
 internal fun GraphiteServerUpdateCard(server:ManagedServer,disabled:Boolean,onBusyChange:(Boolean)->Unit) {
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
+    val binaryRevision=remember{runCatching{ctx.assets.open("server-update.json").bufferedReader().use{JSONObject(it.readText()).getString("revision")}}.getOrDefault("не определена")}
     val running by TunnelManager.running.collectAsStateWithLifecycle()
     val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
     var busy by remember(server.id){mutableStateOf(false)}
@@ -31,7 +33,7 @@ internal fun GraphiteServerUpdateCard(server:ManagedServer,disabled:Boolean,onBu
     }
     Surface(tonalElevation=1.dp,shape=MaterialTheme.shapes.large){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Обновление сервера",style=MaterialTheme.typography.titleMedium)
-        Text("Серверная версия из этого APK: ${BuildConfig.VERSION_NAME}. Обновляется VPN на выбранном VPS, а не только админка.",style=MaterialTheme.typography.bodySmall)
+        Text("VPN-движок в APK: $binaryRevision. Версия приложения: ${BuildConfig.VERSION_NAME}. Обновляется VPN на выбранном VPS, а не только админка.",style=MaterialTheme.typography.bodySmall)
         Text("Проверка совместимости → резервная копия → замена только серверного файла → проверка запуска и пользователей. При ошибке — автоматический откат.",style=MaterialTheme.typography.bodySmall)
         if((running||connecting)&&pending==null)Text("Сначала выключите VPN на этом телефоне: SSH не должен зависеть от обновляемого туннеля.",color=MaterialTheme.colorScheme.error)
         if(status.isNotBlank())Text(status,style=MaterialTheme.typography.bodySmall)
@@ -45,6 +47,12 @@ internal fun GraphiteServerUpdateCard(server:ManagedServer,disabled:Boolean,onBu
                 catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Проверка не завершена"}finally{busy=false}}
             }
         }){Text(if(pending!=null)"Проверить обновление" else "Обновить сервер")}
+        OutlinedButton(enabled=!busy&&!disabled&&pending==null,modifier=Modifier.fillMaxWidth(),onClick={
+            busy=true;error=""
+            scope.launch{try{GraphiteAdminBridge.updateManagement(ctx,server){status=it};status="Управление сервером обновлено. VPN-движок, пользователи и ключи не заменялись."}
+            catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось обновить управление"}finally{busy=false}}
+        }){Text("Обновить управление сервером")}
+        Text("Для WDTT с локальной админкой обновляется управление без остановки VPN. Кнопка выше меняет движок только у совместимой сборки.",style=MaterialTheme.typography.bodySmall)
         Text("SSH-данные остаются на телефоне. Пароли, подписки, ключи и вход VK не нужно вводить заново.",style=MaterialTheme.typography.bodySmall)
     }}
     val ready=plan
