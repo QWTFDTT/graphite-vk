@@ -19,3 +19,6 @@ class Performance1220(unittest.TestCase):
   s=(J/'GraphiteAdminUi.kt').read_text();branch=s.split('val hashes=if(teams){',1)[1].split('}else{',1)[0];self.assertNotIn('createCalls',branch);self.assertIn('guest_',branch)
  def test_ciphertext_relay_has_no_certificate_or_secrets(self):
   s=(R/'scripts/control_relay.py').read_text();self.assertNotIn('wrap_socket',s);self.assertNotIn('admin.token',s);self.assertIn('MAX_CONNECTIONS=64',s)
+
+ def test_valid_admin_not_locked_out_by_shared_relay_ip(self):
+  s=(R/'app/src/main/assets/graphite_gateway.py').read_text().split('class Handler(',1)[1];self.assertLess(s.index('if not hmac.compare_digest'),s.index('if len(failed)>=8'))

@@ -303,9 +303,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 ip=self.client_address[0];now=time.monotonic()
                 with STATE_LOCK:
                     failed=[t for t in FAILURES.get(ip,[]) if now-t<60]
-                    if len(failed)>=8:raise ApiError(429,'Retry later')
                     expected='Bearer '+(ROOT/'admin.token').read_text().strip()
                     if not hmac.compare_digest(self.headers.get('Authorization',''),expected):
+                        # A shared encrypted relay must not let invalid tokens lock out valid administrators.
+                        if len(failed)>=8:raise ApiError(429,'Retry later')
                         if len(FAILURES)>2048:FAILURES.clear()
                         FAILURES[ip]=failed+[now];raise ApiError(401,'Unauthorized')
             size=int(self.headers.get('Content-Length','0'))
