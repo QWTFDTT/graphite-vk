@@ -89,6 +89,7 @@ class TunnelService : Service() {
                     try {
                         val store = SettingsStore(appContext)
                         SettingsStore.awaitMigrations(appContext)
+                        if(intent.action=="START_SAVED")GraphiteTransport.prepare(appContext)
                         val basePeer = intent.getStringExtra("peer")?.takeIf { it.isNotEmpty() } ?: store.peer.first()
                         val manualPortsEnabled = store.manualPortsEnabled.first()
                         val connectionMode = SettingsStore.normalizeConnectionMode(
@@ -209,6 +210,7 @@ class TunnelService : Service() {
             try {
                 val store = SettingsStore(appContext)
                 SettingsStore.awaitMigrations(appContext)
+                GraphiteTransport.prepare(appContext)
                 val basePeer = store.peer.first()
                 val manualPortsEnabled = store.manualPortsEnabled.first()
                 val connectionModeRestore = SettingsStore.normalizeConnectionMode(store.connectionMode.first())

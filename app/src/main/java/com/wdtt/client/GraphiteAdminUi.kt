@@ -57,6 +57,7 @@ fun GraphiteAdminPage() {
     val activeId by cfg.activeServerId.collectAsStateWithLifecycle()
     var selected by remember{mutableStateOf<ManagedServer?>(null)}
     var serverUpdating by remember{mutableStateOf(false)}
+    var backupBusy by remember{mutableStateOf(false)}
     var wizard by remember{mutableStateOf(false)};var inspected by remember{mutableStateOf<GraphiteServerState?>(null)}
     var busy by remember{mutableStateOf(false)};var status by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
     var vkSaved by remember{mutableStateOf(false)}
@@ -107,14 +108,14 @@ fun GraphiteAdminPage() {
             Text(selected?.name?.ifBlank{selected?.ip.orEmpty()}?:"Подключите VPS",style=MaterialTheme.typography.titleLarge)
             Text(if(selected?.adminApiToken?.isNotBlank()==true)"Защищённое управление · HTTPS" else "IP, SSH-логин, порт и пароль — один раз",style=MaterialTheme.typography.bodyMedium)
             if(servers.size>1)servers.forEach{s->
-                TextButton(enabled=!busy&&!serverUpdating,onClick={cfg.selectServer(s.id)}){Text((if(s.id==selected?.id)"✓ " else "")+s.name.ifBlank{s.ip})}
+                TextButton(enabled=!busy&&!serverUpdating&&!backupBusy,onClick={cfg.selectServer(s.id)}){Text((if(s.id==selected?.id)"✓ " else "")+s.name.ifBlank{s.ip})}
             }
-            OutlinedButton(onClick={wizard=true},enabled=!busy&&!serverUpdating,modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.Dns,null);Spacer(Modifier.width(8.dp));Text(if(selected==null)"Подключить сервер" else "Проверить / другой сервер")}
+            OutlinedButton(onClick={wizard=true},enabled=!busy&&!serverUpdating&&!backupBusy,modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.Dns,null);Spacer(Modifier.width(8.dp));Text(if(selected==null)"Подключить сервер" else "Проверить / другой сервер")}
         }}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(status.isNotBlank())Text(status)
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-        selected?.let{GraphiteServerUpdateCard(it,disabled=busy||vkBusy,onBusyChange={serverUpdating=it})}
+        selected?.let{GraphiteServerUpdateCard(it,disabled=busy||vkBusy||backupBusy,onBusyChange={serverUpdating=it})}
         val server=selected
         if(server!=null&&server.adminApiToken.isNotBlank()&&server.adminCertPin.isNotBlank()) {
             Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface){
@@ -139,15 +140,16 @@ fun GraphiteAdminPage() {
                     }
                 }
             }
+            GraphiteUserBackupCard(server,disabled=busy||vkBusy||serverUpdating,onBusyChange={backupBusy=it},onRestored={refresh(server)})
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Button(enabled=!busy,onClick={create=true},modifier=Modifier.weight(1f)){Icon(Icons.Outlined.PersonAdd,null);Spacer(Modifier.width(8.dp));Text("Пользователь")}
+                Button(enabled=!busy&&!backupBusy,onClick={create=true},modifier=Modifier.weight(1f)){Icon(Icons.Outlined.PersonAdd,null);Spacer(Modifier.width(8.dp));Text("Пользователь")}
                 OutlinedButton(enabled=!busy,onClick={refresh(server)}){Icon(Icons.Outlined.Refresh,"Обновить список")}
             }
             if(entries.isNotEmpty())OutlinedTextField(query,{query=it},label={Text("Найти пользователя")},singleLine=true,modifier=Modifier.fillMaxWidth(),leadingIcon={Icon(Icons.Outlined.Search,null)})
             if(entries.isEmpty()&&!busy)Text("Пока нет пользователей. Создайте доступ и отправьте человеку личную ссылку.")
             entries.filter{query.isBlank()||it.label.contains(query,ignoreCase=true)}.forEach {entry->key(entry.password){Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){Text(entry.label.ifBlank{"Пользователь"},Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);IconButton(onClick={editing=entry}){Icon(Icons.Outlined.Edit,"Лимиты пользователя")}}
-                Text("${entry.callLimit} звонков × ${entry.workersPerCall} потоков · до ${entry.maxDevices} устройств",style=MaterialTheme.typography.bodyMedium)
+                Text("${entry.callLimit} каналов × ${entry.workersPerCall} потоков · до ${entry.maxDevices} устройств",style=MaterialTheme.typography.bodyMedium)
                 Text("«Офлайн» — личный ключ без загрузки с VPS. Не публикуйте ссылку; пауза, срок и удаление действуют на сервере.",style=MaterialTheme.typography.bodySmall)
                 Text(if(entry.isDeactivated)"Доступ приостановлен" else "Активен · онлайн ${entry.activeDevices}",color=if(entry.isDeactivated)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){

@@ -38,5 +38,5 @@ class InstallerTopology(unittest.TestCase):
         self.assertNotIn('VkAuthWebViewManager.authenticateAll(appContext, hashList)',source)
     def test_admin_start_no_local_vk_login(self):
         source=(ROOT/'app/src/main/java/com/wdtt/client/GraphiteApp.kt').read_text()
-        self.assertIn('GraphiteAdminVpn.prepareStart(ctx)',source)
+        self.assertIn('GraphiteTransport.prepare(ctx)',source)
         self.assertNotIn('VkAccountSetup.enableAndLogin(ctx)',source)

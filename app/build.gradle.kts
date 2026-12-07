@@ -23,8 +23,8 @@ android {
         applicationId = "net.graphite.vk"
         minSdk = 28
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.2.20"
+        versionCode = 25
+        versionName = "1.2.21"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

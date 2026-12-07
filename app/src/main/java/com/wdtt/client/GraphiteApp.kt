@@ -264,11 +264,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                                     if(!activity.awaitVpnConsent())return@withLock
                                     ensureActive()
                                     kotlinx.coroutines.withTimeout(180000L) {
-                                        if(!graphiteUsesAdminVpn(role,cfg.vpnSource.value)) {
-                                            GraphiteServerTurn.prepareStart(ctx){startPhase=it}
-                                        } else {
-                                            GraphiteAdminVpn.prepareStart(ctx){startPhase=it}
-                                        }
+                                        GraphiteTransport.prepare(ctx){startPhase=it}
                                     }
                                     startPhase="Запуск VPN-клиента…"
                                     ensureActive()
@@ -409,13 +405,15 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
         Text("Настройки",style=MaterialTheme.typography.headlineLarge)
         GraphitePanel {
             Text("Транспорт VK",style=MaterialTheme.typography.titleMedium)
-            listOf("teams" to "VK Teams · без аккаунта (как TARVIS)","calls" to "VK звонки · серверная выдача").forEach{(value,label)->
+            listOf("auto" to "Авто · звонки VK → TARVIS (рекомендуется)","calls" to "Только обычные звонки VK","teams" to "Только TARVIS / VK Teams").forEach{(value,label)->
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=!running&&!connecting){cfg.setTransportProvider(value)},verticalAlignment=Alignment.CenterVertically){
                     RadioButton(selected=provider==value,onClick=null,enabled=!running&&!connecting)
                     Spacer(Modifier.width(8.dp));Text(label,Modifier.weight(1f))
                 }
             }
-            Text("Teams запускает сохранённый профиль без прямого обращения к IP VPS. Подписка и личный ключ доступа всё равно нужны. При ограничениях гостевого сервиса можно вернуть прежний способ.",style=MaterialTheme.typography.bodySmall)
+            Text("По умолчанию — обычные звонки. При сетевой ошибке подготовки или отсутствии готовых потоков — один переход на TARVIS. Ошибки сертификата, отмена и запрет доступа не обходятся. Следующее ручное подключение снова начинает со звонков.",style=MaterialTheme.typography.bodySmall)
+            val transportStatus by cfg.transportStatus.collectAsStateWithLifecycle()
+            Text(transportStatus,style=MaterialTheme.typography.bodySmall)
             Text("Лимит: $guestChannels каналов × $allowedWorkers потоков = ${guestChannels*allowedWorkers}. Меняется администратором в карточке доступа.",style=MaterialTheme.typography.bodyMedium)
             Text(limitSync,style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!running&&!connecting&&!syncingLimits,onClick={syncingLimits=true;scope.launch{try{GraphiteGuestLimits.refresh(ctx)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){Toast.makeText(ctx,e.message?:"Не удалось обновить лимиты",Toast.LENGTH_LONG).show()}finally{syncingLimits=false}}}){Text(if(syncingLimits)"Проверка…" else "Обновить лимиты из админки")}

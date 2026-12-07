@@ -68,7 +68,11 @@ object GraphiteServerTurn {
                 output.toByteArray()
             }
             val root=runCatching{JSONObject(String(bytes,Charsets.UTF_8))}.getOrNull()
-            require(response.isSuccessful){message(root?.optString("error").orEmpty(),response.code)}
+            if(!response.isSuccessful){
+                val code=root?.optString("error").orEmpty();val detail=message(code,response.code)
+                if(response.code !in listOf(401,403,404,410)&&(response.code>=500||code in setOf("VK_ADMIN_LOGIN_REQUIRED","VK_REAUTH_REQUIRED","VK_INTERACTIVE_AUTH_REQUIRED","VK_CALLS_NOT_ASSIGNED","VK_CALL_ENDED","VK_RATE_LIMITED","VK_BROKER_BUSY")))throw GraphiteCallUnavailable(detail)
+                throw IllegalArgumentException(detail)
+            }
             require(root?.optString("feature")=="server-vk-v1"){"Администратору нужно обновить управление VK на сервере."}
             val entries=root!!.optJSONObject("hashes")?:error("Сервер не выдал параметры подключения")
             val expiry=root.optLong("expiresAt",0)
@@ -134,7 +138,7 @@ object GraphiteServerTurn {
     }
     private suspend fun prepareGuestLocked(context:Context,onProgress:(String)->Unit,explicit:Boolean):Boolean {
         val cfg=GraphiteConfig.get(context)
-        if(cfg.transportProvider.value!="teams")return false
+        if(cfg.activeTransport.value!="teams")return false
         val store=SettingsStore(context);val peer=store.peer.first();val password=store.connectionPassword.first()
         if(peer.isBlank()||password.isBlank())return false
         if(cfg.role.value=="admin"&&cfg.vpnSource.value=="admin"){
@@ -156,13 +160,13 @@ object GraphiteServerTurn {
             onProgress("VK Teams: гостевой канал ${index+1} из $desired…")
             try{
                 val allocation=GraphiteTeams.fetch(context,profile,explicit,index)
-                require(GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile&&cfg.transportProvider.value=="teams"){"Профиль изменён. Повторите подключение."}
+                require(GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile&&cfg.activeTransport.value=="teams"){"Профиль изменён. Повторите подключение."}
                 allocations[if(index==0)alias else "graphite_teams_guest_${index+1}_v1"]=allocation.creds
                 until=minOf(until,allocation.expiresAt)
             }catch(e:CancellationException){throw e}catch(e:Exception){if(allocations.isEmpty())throw e;partial=e.message.orEmpty();break}
         }
         require(allocations.isNotEmpty()){"VK Teams не подготовил ни одного канала"}
-        require(cfg.activeServerId.value==selectedId&&cfg.role.value==selectedRole&&cfg.vpnSource.value==selectedSource&&cfg.subscription.value==selectedLink&&cfg.transportProvider.value=="teams"&&GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile){"Профиль изменился во время подготовки. Повторите запуск."}
+        require(cfg.activeServerId.value==selectedId&&cfg.role.value==selectedRole&&cfg.vpnSource.value==selectedSource&&cfg.subscription.value==selectedLink&&cfg.activeTransport.value=="teams"&&GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile){"Профиль изменился во время подготовки. Повторите запуск."}
         store.save(peer,allocations.keys.joinToString(","),"",cfg.workers.value,"udp",9000,serverAccountWorkers=cfg.workers.value)
         store.saveVkAuthMode("account");store.saveTurnHosts("")
         guestProfile=profile;localAdminId="";localAdminLink="";localHashes=emptySet()
@@ -196,7 +200,7 @@ object GraphiteServerTurn {
     suspend fun credentials(context:Context,hashes:List<String>,force:Boolean=false):Map<String,VkTurnCreds> = withContext(Dispatchers.IO){
         mutex.withLock {
             val activeCfg=GraphiteConfig.get(context)
-            if(activeCfg.transportProvider.value=="teams"){
+            if(activeCfg.activeTransport.value=="teams"){
                 val store=SettingsStore(context)
                 val profile=GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())
                 if(guestProfile!=profile||cached.isEmpty()||System.currentTimeMillis()+15000>=cachedUntil||force){
@@ -245,6 +249,7 @@ object GraphiteServerVkAdmin {
         GraphiteHttps.brokerClient(server.adminCertPin).newCall(request).awaitGraphiteResponse().use{r->
             val source=r.body.source();require(source.request(262145).let{source.buffer.size<=262144}){"Слишком большой ответ сервера"}
             val body=runCatching{JSONObject(source.readUtf8())}.getOrNull()
+            if(!r.isSuccessful&&r.code !in listOf(401,403,404,410)&&(r.code>=500||body?.optString("error") in setOf("VK_ADMIN_LOGIN_REQUIRED","VK_REAUTH_REQUIRED","VK_INTERACTIVE_AUTH_REQUIRED","VK_RATE_LIMITED","VK_BROKER_BUSY")))throw GraphiteCallUnavailable("Обычные звонки VK на сервере временно недоступны")
             require(r.isSuccessful){when(r.code){
                 404->"Этот сервер ещё не поддерживает серверный VK. Для WDTT с локальной админкой обновите только управление через «Проверить / другой сервер». Не переустанавливайте работающий VPN."
                 409->"VK требует повторный вход или подтверждение. Завершите официальный вход и повторите сохранение."
@@ -302,7 +307,7 @@ object GraphiteAdminVpn {
         val server=servers.firstOrNull{it.id==cfg.activeServerId.value}?:servers.firstOrNull()
             ?:error("Откройте «Админка» и подключите свой сервер")
         require(server.adminApiToken.isNotBlank()&&server.adminCertPin.isNotBlank()){"Сначала подключите защищённую админку"}
-        GraphiteBootstrapPolicy.networkFallback(primary={
+        suspend fun primary(){
             onProgress("Связь с админкой ${server.ip}:56002…")
             val access=GraphiteServerVkAdmin.request(server,"vpn/prepare",FormBody.Builder().build())
             val token=access.optString("subscriptionToken")
@@ -312,6 +317,12 @@ object GraphiteAdminVpn {
             onProgress("Загрузка личного доступа с ${server.ip}…")
             GraphiteSubscriptions.import(context,GraphiteAdminApi.subscriptionLink(server,token),adminManaged=true).getOrThrow()
             GraphiteServerTurn.prepareStart(context,onProgress)
-        },reserve={GraphiteServerTurn.prepareLocalAdmin(context,server,onProgress)})
+        }
+        if(cfg.transportProvider.value=="auto"){
+            try{primary()}catch(e:CancellationException){throw e}catch(e:Exception){
+                if(e.message.orEmpty().contains("подтвердить вход VK",ignoreCase=true)||e.message.orEmpty().contains("VK_ADMIN_LOGIN_REQUIRED")||e.message.orEmpty().contains("VK_REAUTH_REQUIRED"))throw GraphiteCallUnavailable("Вход VK на сервере недоступен")
+                throw e
+            }
+        } else GraphiteBootstrapPolicy.networkFallback(primary={primary()},reserve={GraphiteServerTurn.prepareLocalAdmin(context,server,onProgress)})
     }
 }

@@ -311,6 +311,7 @@ object TunnelManager {
         }
         
         val appContext = context.applicationContext // Защита от Memory Leak
+        if(!isSwitching)GraphiteTransport.watch(appContext)
         
         if (!isSwitching) {
             clearLogs()
@@ -1826,7 +1827,8 @@ object TunnelManager {
         updateLog("internal_${message.hashCode()}", message, 50, false)
     }
 
-    fun stop(force: Boolean = false) {
+    fun stop(force: Boolean = false, preserveGraphiteFallback:Boolean=false) {
+        if(!preserveGraphiteFallback)GraphiteTransport.cancel()
         if (!force && isConnecting.value && !running.value) {
             val age = System.currentTimeMillis() - connectingStartedAtMs
             if (age in 0 until CONNECT_STOP_GRACE_MS) {

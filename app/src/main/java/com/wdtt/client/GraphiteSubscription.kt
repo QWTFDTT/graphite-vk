@@ -26,8 +26,10 @@ class GraphiteConfig private constructor(context: Context) {
     val role=MutableStateFlow(prefs.getString("role","")?:"")
     val vpnSource=MutableStateFlow(prefs.getString("vpn_source","admin")?:"admin")
     fun selectVpnSource(value:String){require(value in listOf("admin","subscription"));prefs.edit().putString("vpn_source",value).apply();vpnSource.value=value}
-    val transportProvider=MutableStateFlow(prefs.getString("transport_provider_1219","teams")?:"teams")
-    fun setTransportProvider(value:String){require(value in setOf("teams","calls"));check(prefs.edit().putString("transport_provider_1219",value).commit());transportProvider.value=value}
+    val transportProvider=MutableStateFlow(prefs.getString("transport_policy_1221","auto")?:"auto")
+    fun setTransportProvider(value:String){require(value in setOf("auto","teams","calls"));check(prefs.edit().putString("transport_policy_1221",value).commit());transportProvider.value=value;activeTransport.value=if(value=="teams")"teams" else "calls";GraphiteTransport.cancel()}
+    val activeTransport=MutableStateFlow(if(transportProvider.value=="teams")"teams" else "calls")
+    val transportStatus=MutableStateFlow("Обычные звонки VK · основной; TARVIS — автоматический резерв")
     val guestChannels=MutableStateFlow(prefs.getInt("guest_channels_1220",1).coerceIn(1,10))
     val limitSyncStatus=MutableStateFlow("Сохранённые лимиты. Для применения изменений из админки переподключите VPN.")
     fun setGuestChannels(value:Int){require(value in 1..10);check(prefs.edit().putInt("guest_channels_1220",value).commit());guestChannels.value=value}
@@ -126,7 +128,7 @@ object GraphiteSubscriptions {
             val control=if(uri.scheme=="qwdtt")GraphiteGuestLimits.controlLink(uri.getQueryParameter("control").orEmpty(),profile.peer) else null
             GraphiteConfig.get(context).saveSubscription(control?:raw,calls,workers)
             GraphiteConfig.get(context).setGuestChannels(calls)
-            if(uri.scheme=="qwdtt"&&uri.getQueryParameter("provider")=="teams")GraphiteConfig.get(context).setTransportProvider("teams")
+            if(uri.scheme=="qwdtt"&&uri.getQueryParameter("provider")=="auto")GraphiteConfig.get(context).setTransportProvider("auto")
             GraphiteConfig.get(context).selectVpnSource(if(adminManaged)"admin" else "subscription")
             Result.success(calls)
         } catch(e:CancellationException){throw e}
