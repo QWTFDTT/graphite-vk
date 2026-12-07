@@ -1,7 +1,0 @@
-{
-  "version": "1.2.6",
-  "runtimeSource": "0deb3bc41a69fadd8d8e12f62c4d3e817ce5e766",
-  "validation": "local-automated-pass",
-  "publishAs": "prerelease",
-  "deviceValidation": "pending"
-}

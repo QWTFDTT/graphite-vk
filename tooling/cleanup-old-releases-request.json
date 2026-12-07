@@ -1,9 +1,0 @@
-{
-  "retain": "v1.2.6",
-  "remove_release": {
-    "id": 470717101,
-    "tag": "v1.2.5"
-  },
-  "preserve_source_tags": true,
-  "owner_requested": true
-}
