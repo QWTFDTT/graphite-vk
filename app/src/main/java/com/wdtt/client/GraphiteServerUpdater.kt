@@ -1,7 +1,6 @@
 package com.wdtt.client
 
 import android.content.Context
-import com.jcraft.jsch.ChannelSftp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -68,8 +67,9 @@ internal object GraphiteServerUpdater {
             require(digest.digest().joinToString(""){"%02x".format(it)}==sha){"Серверный файл в APK повреждён"}
             GraphiteAdminBridge.exec(s,"umask 077; mkdir -p /var/lib/graphite-updates; chmod 700 /var/lib/graphite-updates; mkdir -m 700 ${quote(stage)}")
             onProgress("Загрузка и проверка серверной версии ${meta.getString("revision")}… VPN пока не изменяется.")
-            val c=s.openChannel("sftp") as ChannelSftp
-            try {c.connect(15000);for((src,dst) in listOf(asset to "server","update_server.py" to "update_server.py")){ctx.assets.open(src).use{c.put(it,"$stage/$dst")};c.chmod(if(dst=="server")448 else 384,"$stage/$dst")}}finally{c.disconnect()}
+            for((src,dst) in listOf(asset to "server","update_server.py" to "update_server.py")) {
+                GraphiteSshUpload.asset(ctx,s,src,"$stage/$dst",if(dst=="server")448 else 384)
+            }
             val raw=GraphiteAdminBridge.exec(s,"/usr/bin/python3 ${quote(stage+"/update_server.py")} probe --sha256 $sha; exit 0",60000)
             val o=result(raw)
             require(o.getString("sha256")==sha&&o.getString("revision")==meta.getString("revision")){"Серверная версия не совпала с APK"}

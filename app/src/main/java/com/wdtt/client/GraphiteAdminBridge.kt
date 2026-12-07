@@ -47,7 +47,7 @@ object GraphiteAdminBridge {
     internal fun exec(session:Session,command:String,timeoutMs:Long=30000):String {
         val c=session.openChannel("exec") as ChannelExec
         val out=ByteArrayOutputStream();val err=ByteArrayOutputStream()
-        c.setCommand(command);c.outputStream=out;c.setErrStream(err)
+        c.setCommand(command);c.setInputStream(null);c.outputStream=out;c.setErrStream(err)
         try {
             c.connect(15000);val end=System.currentTimeMillis()+timeoutMs
             while(!c.isClosed){if(System.currentTimeMillis()>end)error("Операция SSH превысила время ожидания");if(out.size()+err.size()>1048576)error("Слишком большой ответ сервера");Thread.sleep(80)}
@@ -96,10 +96,9 @@ printf '{"installed":%s,"active":%s,"compatible":%s,"safe_upgrade":%s,"native":%
             require(exec(s,"id -u")=="0"){"Для подключения админки нужен root"}
             exec(s,"umask 077; mkdir -m 700 ${quote(stage)}")
             onProgress("Подключение админки без перезапуска VPN…")
-            val channel=s.openChannel("sftp") as ChannelSftp
-            try {channel.connect(15000)
-                for(name in listOf("graphite_gateway.py","graphite_vk.py","install_graphite_control.sh")){context.assets.open(name).use{channel.put(it,"$stage/$name")};channel.chmod(384,"$stage/$name")}
-            }finally{channel.disconnect()}
+            for(name in listOf("graphite_gateway.py","graphite_vk.py","install_graphite_control.sh")) {
+                GraphiteSshUpload.asset(context,s,name,"$stage/$name")
+            }
             exec(s,"bash ${quote("$stage/install_graphite_control.sh")} ${quote("$stage/graphite_gateway.py")}",120000)
             val current=inspect(context,server)
             require(current.compatible&&current.pin.isNotBlank()&&current.token.isNotBlank()){"Админка не подтвердила готовность"}
@@ -121,14 +120,10 @@ printf '{"installed":%s,"active":%s,"compatible":%s,"safe_upgrade":%s,"native":%
                 .replace("/tmp/wdtt-admin.token","$stage/admin.token").replace("/tmp/wdtt-main.password","$stage/main.password")
                 .replace("/tmp/wdtt-bot.token","$stage/bot.token").replace("/tmp/wdtt-server","$stage/server")
             onProgress("Загрузка защищённого установщика…")
-            val sftp=s.openChannel("sftp") as ChannelSftp
-            try {
-                sftp.connect(15000)
-                fun upload(bytes:ByteArray,name:String){sftp.put(bytes.inputStream(),"$stage/$name");sftp.chmod(384,"$stage/$name")}
-                upload(script.toByteArray(),"deploy.sh");upload(token.toByteArray(),"admin.token");upload(pass.toByteArray(),"main.password");upload(ByteArray(0),"bot.token")
-                val asset=if(before.arch=="x86_64")"server" else "server-arm64"
-                context.assets.open(asset).use{sftp.put(it,"$stage/server")};sftp.chmod(448,"$stage/server")
-            }finally{sftp.disconnect()}
+            fun upload(bytes:ByteArray,name:String){GraphiteSshUpload.bytes(s,bytes,"$stage/$name")}
+            upload(script.toByteArray(),"deploy.sh");upload(token.toByteArray(),"admin.token");upload(pass.toByteArray(),"main.password");upload(ByteArray(0),"bot.token")
+            val asset=if(before.arch=="x86_64")"server" else "server-arm64"
+            GraphiteSshUpload.asset(context,s,asset,"$stage/server",448)
             onProgress(if(before.installed)"Резервная копия и обновление сервера…" else "Установка сервера и защищённой админки…")
             val cmd="""
 set -eu
