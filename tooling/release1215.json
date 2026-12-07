@@ -1,0 +1,33 @@
+{
+  "version": "1.2.15",
+  "versionCode": 19,
+  "package": "net.graphite.vk",
+  "runtime_source_commit": "835acb61bd2b17c48d3a1c5ba484a7f06565dd98",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "server": {
+    "revision": "1.2.8",
+    "sha256": {
+      "server": "7c2895c0220d97cc5ec80b3166317fd7d0d4a569a62d56b8c7fa5a76746d7974",
+      "server-arm64": "6950f97195e7f018072ab704906c228bcf4313aae9117f6214639d819c81a8ed"
+    }
+  },
+  "artifacts": [
+    {"name":"Graphite-1.2.15-arm64-v8a.apk","bytes":29467045,"sha256":"18234bf515d91e5aa635bf585b9de322b335862ab0441a3f2aefb3ddbff4f0c4"},
+    {"name":"Graphite-1.2.15-armeabi-v7a.apk","bytes":30028143,"sha256":"796df61a51c33e3963a94a571769fbe389cf9a9c67872ff1dca93684af1459fd"},
+    {"name":"Graphite-1.2.15-x86_64.apk","bytes":30179250,"sha256":"0af1b0de0ae8b39689fbda6e81a58c596b1a04406cd7a3cc0fdf14d5d3018b4d"},
+    {"name":"Graphite-1.2.15-universal.apk","bytes":45970942,"sha256":"ec5145d74a77eed5f876770e108772f5d0bced8819b2f5aebc147ad954ed4209"}
+  ],
+  "jvm_tests":126,
+  "jvm_failures":0,
+  "python_tests":126,
+  "ru_apps_bypass_default":true,
+  "bundled_ru_packages":303,
+  "automatic_app_routing":true,
+  "routing_controls":"auto_full_manual",
+  "full_mihomo_port":false,
+  "upgrade_from":{"1.2.8":13,"1.2.9":13,"1.2.10":14,"1.2.11":15,"1.2.12":16,"1.2.13":17,"1.2.14":18},
+  "device_validation":"not_performed",
+  "ssh_upload_integration":{"sftp_failure_reproduced":true,"same_closed_inputstream_error":true,"actual_kotlin_uploader_passed":true,"bytes":8388608,"empty_file_passed":true,"permissions_verified":true,"bad_checksum_rejected_before_rename":true},
+  "selected_remote_server_verified":false,
+  "native_vpn_binary_replaced":false
+}
