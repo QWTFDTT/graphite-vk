@@ -20,13 +20,14 @@ internal fun GraphiteServerUpdateCard(server:ManagedServer,disabled:Boolean,onBu
     var busy by remember(server.id){mutableStateOf(false)}
     var pending by remember(server.id){mutableStateOf(runCatching{GraphiteServerUpdater.pending(ctx,server)}.getOrNull())}
     var plan by remember(server.id){mutableStateOf<GraphiteUpdatePlan?>(null)}
-    var status by remember(server.id){mutableStateOf(GraphiteServerUpdater.lastResult(ctx,server))}
+    var status by remember(server.id){mutableStateOf("")}
+    var showHistory by remember(server.id){mutableStateOf(false)}
     var error by remember(server.id){mutableStateOf("")}
     var confirmation by remember(server.id){mutableStateOf(false)}
     LaunchedEffect(busy){onBusyChange(busy)}
     DisposableEffect(server.id){onDispose{onBusyChange(false)}}
     fun runUpdate(p:GraphiteUpdatePlan,confirmed:Boolean=false){
-        busy=true;error="";confirmation=false;plan=null
+        busy=true;error="";status="Проверка текущего задания…";showHistory=false;confirmation=false;plan=null
         scope.launch{try{
             status=GraphiteServerUpdater.applyOrResume(ctx,server,p,confirmed){text->status=text}
         }catch(e:GraphiteUpdateNeedsConfirmation){plan=p;confirmation=true;error="Сервер ещё не изменён. Подтвердите запуск задания."}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось проверить обновление"}finally{busy=false;pending=runCatching{GraphiteServerUpdater.pending(ctx,server)}.getOrNull()}}
@@ -36,23 +37,32 @@ internal fun GraphiteServerUpdateCard(server:ManagedServer,disabled:Boolean,onBu
         Text("VPN-движок в APK: $binaryRevision. Версия приложения: ${BuildConfig.VERSION_NAME}. Обновляется VPN на выбранном VPS, а не только админка.",style=MaterialTheme.typography.bodySmall)
         Text("Проверка совместимости → резервная копия → замена только серверного файла → проверка запуска и пользователей. При ошибке — автоматический откат.",style=MaterialTheme.typography.bodySmall)
         if((running||connecting)&&pending==null)Text("Сначала выключите VPN на этом телефоне: SSH не должен зависеть от обновляемого туннеля.",color=MaterialTheme.colorScheme.error)
-        if(status.isNotBlank())Text(status,style=MaterialTheme.typography.bodySmall)
+        val currentStatus=GraphiteRepairPolicy.visibleCurrentStatus(status,error)
+        if(currentStatus.isNotBlank())Text(currentStatus,style=MaterialTheme.typography.bodySmall)
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         Button(enabled=!busy&&!disabled&&(pending!=null||(!running&&!connecting)),modifier=Modifier.fillMaxWidth(),onClick={
             val saved=pending
             if(saved!=null)runUpdate(saved) else {
-                busy=true;error=""
+                busy=true;error="";status="Проверка выбранного сервера…";showHistory=false
                 scope.launch{try{plan=GraphiteServerUpdater.prepare(ctx,server){status=it};confirmation=true;status="Совместимость проверена. Подтвердите перезапуск."}
                 catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Проверка не завершена"}finally{busy=false}}
             }
         }){Text(if(pending!=null)"Проверить обновление" else "Обновить сервер")}
         OutlinedButton(enabled=!busy&&!disabled&&pending==null,modifier=Modifier.fillMaxWidth(),onClick={
-            busy=true;error=""
+            busy=true;error="";status="Проверка управления…";showHistory=false
             scope.launch{try{GraphiteAdminBridge.updateManagement(ctx,server){status=it};status="Управление сервером обновлено. VPN-движок, пользователи и ключи не заменялись."}
             catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось обновить управление"}finally{busy=false}}
         }){Text("Обновить управление сервером")}
         Text("Для WDTT с локальной админкой обновляется управление без остановки VPN. Кнопка выше меняет движок только у совместимой сборки.",style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(enabled=!busy&&!disabled&&!running&&!connecting,modifier=Modifier.fillMaxWidth(),onClick={
+            busy=true;error="";status="Диагностика выбранного VPS по SSH…";showHistory=false
+            scope.launch{try{status=GraphiteAdminBridge.diagnostics(ctx,server)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Диагностика не завершена"}finally{busy=false}}
+        }){Text("Диагностика сервера по SSH")}
+        if(!busy&&error.isBlank()){
+            TextButton(onClick={showHistory=!showHistory}){Text(if(showHistory)"Скрыть историю" else "Последняя завершённая операция")}
+            if(showHistory)Text("Предыдущая операция — не проверка текущей доступности:\n"+GraphiteServerUpdater.lastResult(ctx,server).ifBlank{"Завершённых операций нет"},style=MaterialTheme.typography.bodySmall)
+        }
         Text("SSH-данные остаются на телефоне. Пароли, подписки, ключи и вход VK не нужно вводить заново.",style=MaterialTheme.typography.bodySmall)
     }}
     val ready=plan

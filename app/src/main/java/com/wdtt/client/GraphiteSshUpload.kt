@@ -18,7 +18,7 @@ internal object GraphiteSshUploadPolicy {
         require(id.matches(Regex("[a-f0-9-]{36}")))
         val part=destination+".part-"+id
         val permissions=if(mode==448)"700" else "600"
-        return "set -eu; umask 077; cat > '$part'; printf '%s  %s\\n' '$sha256' '$part' | sha256sum -c - >/dev/null; chmod $permissions '$part'; mv -f -- '$part' '$destination'; printf GRAPHITE_UPLOAD_OK"
+        return "set -eu; umask 077; command -v sha256sum >/dev/null 2>&1 || { printf GRAPHITE_UPLOAD_NO_SHA256; exit 69; }; cat > '$part' || { printf GRAPHITE_UPLOAD_WRITE_FAILED; exit 74; }; printf '%s  %s\\n' '$sha256' '$part' | sha256sum -c - >/dev/null || { printf GRAPHITE_UPLOAD_BAD_HASH; exit 65; }; chmod $permissions '$part'; mv -f -- '$part' '$destination'; printf GRAPHITE_UPLOAD_OK"
     }
 }
 
@@ -52,7 +52,7 @@ internal object GraphiteSshUpload {
                     check(out.size()+err.size()<65536){"Некорректный ответ SSH при передаче файла"}
                     Thread.sleep(80)
                 }
-                check(c.exitStatus==0&&out.toString("UTF-8").trim()=="GRAPHITE_UPLOAD_OK") { "Передача файла не прошла проверку целостности. Серверный VPN не заменён." }
+                GraphiteRepairPolicy.transferFailure(c.exitStatus,out.toString("UTF-8"),err.toString("UTF-8"))?.let{error(it)}
             }
         } catch(e:InterruptedException){Thread.currentThread().interrupt();throw e}
         catch(e:IllegalStateException){throw e}
