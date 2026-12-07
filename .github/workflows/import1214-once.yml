@@ -1,0 +1,34 @@
+name: Import inspected VPS recovery source once
+on:
+  push:
+    branches: [fix/connection-routing-update-1.2.14]
+    paths: ['.github/workflows/import1214-once.yml']
+permissions:
+  contents: read
+jobs:
+  import:
+    if: github.repository == 'QWTFDTT/graphite-vk' && github.ref == 'refs/heads/fix/connection-routing-update-1.2.14'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Import exact public source payload with integrity check
+        run: |
+          python3 - <<'PY'
+          import ssl,urllib.request,hashlib,json,pathlib,subprocess
+          context=ssl.create_default_context(cafile='tooling/release123-ca.pem')
+          with urllib.request.urlopen('https://31.76.39.127:49192/source-files.json',context=context,timeout=90) as r:data=r.read()
+          assert hashlib.sha256(data).hexdigest()=='cd89014271a9de32d6a3dc7285895b633d6439f5a4d0aa428e10c23242736c6a'
+          files=json.loads(data)
+          allowed={'app/build.gradle.kts','app/src/main/java/com/wdtt/client/GraphiteApp.kt','app/src/main/java/com/wdtt/client/GraphiteAppRoutingPolicy.kt','app/src/main/java/com/wdtt/client/settings/SettingsStore.kt','app/src/main/java/com/wdtt/client/settings/BypassRoutes.kt','app/src/main/java/com/wdtt/client/tunnel/RawTunVpnService.kt','app/src/main/java/com/wdtt/client/tunnel/WireGuardHelper.kt','app/src/main/java/com/wdtt/client/GraphiteAdminBridge.kt','app/src/main/java/com/wdtt/client/GraphiteServerUpdater.kt','app/src/main/java/com/wdtt/client/GraphiteServerUpdateUi.kt','app/src/test/java/com/wdtt/client/GraphiteRoutingChoiceTest.kt','tests/test_routing1211_wiring.py','tests/test_routing1212_layout.py','tests/test_routing1213_automatic.py','tests/test_recovery1214.py','RELEASE-NOTES-1.2.14.md'}
+          assert len(files)==len(allowed) and {f['path'] for f in files}==allowed
+          for f in files:
+              p=pathlib.Path(f['path']);assert not p.is_symlink();p.parent.mkdir(parents=True,exist_ok=True);p.write_text(f['content'])
+          subprocess.run(['git','config','user.name','github-actions[bot]'],check=True)
+          subprocess.run(['git','config','user.email','41898282+github-actions[bot]@users.noreply.github.com'],check=True)
+          subprocess.run(['git','add','--',*sorted(allowed)],check=True)
+          subprocess.run(['git','commit','-m','Fix routing mode choice, server update metadata, and connection diagnostics for 1.2.14'],check=True)
+          subprocess.run(['git','push','origin','HEAD:refs/heads/fix/connection-routing-update-1.2.14'],check=True)
+          PY
