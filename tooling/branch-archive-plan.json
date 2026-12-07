@@ -1,0 +1,110 @@
+[
+  {
+    "name": "fix/admission-reconnect-1.2.7",
+    "sha": "fa4598a31c3d9a49b575384e37217fd10eaca7a5"
+  },
+  {
+    "name": "fix/builtin-automatic-routing-1.2.13",
+    "sha": "3c9fab0de8d09f20f5cf317dc113e711ff6bcd67"
+  },
+  {
+    "name": "fix/connection-routing-update-1.2.14",
+    "sha": "90eaedcfcf1d04a7c084850e2119ef8b39c82c4e"
+  },
+  {
+    "name": "fix/default-ru-app-routing-1.2.11",
+    "sha": "c700ef99a68f5f9c07aa545892f088cbbc2ba709"
+  },
+  {
+    "name": "fix/diagnostics-ui-1.2.16",
+    "sha": "6bb829f4b88b402d7f1886e1d923f1f60ece5019"
+  },
+  {
+    "name": "fix/direct-bootstrap-1.2.17",
+    "sha": "1808dd5c1f8649aa8e61e1ab366a445bd8530e63"
+  },
+  {
+    "name": "fix/in-app-upgrade-1.2.10",
+    "sha": "392fe1584b875b1dca812a00bbfba9ebc73df006"
+  },
+  {
+    "name": "fix/reconnect-1.2.6",
+    "sha": "0ba2de5cd84f8eb75964c1e3777a2bca3b314a23"
+  },
+  {
+    "name": "fix/restored-worker-capacity",
+    "sha": "a9294a7251f393624f207e2609cf8e0f7f94fe92"
+  },
+  {
+    "name": "fix/routing-bootstrap-1.2.18",
+    "sha": "ea66d689a71aacf0e2267b688cbd992bb550d5c0"
+  },
+  {
+    "name": "fix/routing-list-layout-1.2.12",
+    "sha": "a747ed41fc399059641ec5b33efd453160944c79"
+  },
+  {
+    "name": "fix/ssh-upload-preparation-1.2.15",
+    "sha": "835acb61bd2b17c48d3a1c5ba484a7f06565dd98"
+  },
+  {
+    "name": "fix/stability-1.2.4",
+    "sha": "a796d42d550d7b8b97757217059451a5f148c580"
+  },
+  {
+    "name": "fix/tarvis-teams-1.2.19",
+    "sha": "09c8142660f9cb6cdfe0bc6f2990de904a41206a"
+  },
+  {
+    "name": "publish/vps-1.2.10",
+    "sha": "dfe76a2ddd3b9c66026a586198f31dfa2bb93a48"
+  },
+  {
+    "name": "publish/vps-1.2.11",
+    "sha": "aef684363e0e655fd8b8ecd43a2e48af1dfd4d5b"
+  },
+  {
+    "name": "publish/vps-1.2.12",
+    "sha": "e8a111425d95de7e69ad2b550daf335c319aa806"
+  },
+  {
+    "name": "publish/vps-1.2.13",
+    "sha": "8f81fe4ba7609e6f1e3c6cb9dafdd1cb713df6fc"
+  },
+  {
+    "name": "publish/vps-1.2.14",
+    "sha": "d5dd81c5f1482f1bd2372483d19a3a0e5da51215"
+  },
+  {
+    "name": "publish/vps-1.2.15",
+    "sha": "25fad8401373f727ad0bab4be3aad194d03c8ca2"
+  },
+  {
+    "name": "publish/vps-1.2.16",
+    "sha": "ef72c74630f99e3569300533f3a46cb87f99ee93"
+  },
+  {
+    "name": "publish/vps-1.2.17",
+    "sha": "6f96033f092adf36a9faaf5a3a2e9f9c2dfbd3e7"
+  },
+  {
+    "name": "publish/vps-1.2.18",
+    "sha": "a60f0b800ed78e78b94bd92ed356d9778cb91133"
+  },
+  {
+    "name": "publish/vps-1.2.19",
+    "sha": "6adff1e87a2cece194d2acd30d4d3de4289f675a"
+  },
+  {
+    "name": "publish/vps-1.2.9",
+    "sha": "af4f3863bd65c041e954ca4884538226bf82b6bf"
+  },
+  {
+    "name": "release/server-update-1.2.8",
+    "sha": "8b2a18bf5e29f4d86389ad983814dd6f31d97296"
+  },
+  {
+    "name": "stability-129",
+    "sha": "84854431d347e51a1d66afb942a54ec9eda5cd94"
+  }
+]

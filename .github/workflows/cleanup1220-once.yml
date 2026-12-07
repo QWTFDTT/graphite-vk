@@ -1,0 +1,42 @@
+name: Curate Graphite repository 1.2.20
+on:
+  push:
+    branches: [maintenance/repository-1220]
+    paths: ['.github/workflows/cleanup1220-once.yml', 'tooling/cleanup1220.py']
+permissions:
+  contents: read
+concurrency:
+  group: graphite-curate-1220
+  cancel-in-progress: false
+jobs:
+  curate:
+    if: github.repository == 'QWTFDTT/graphite-vk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Preserve reviewed cleanup plans
+        run: cp tooling/cleanup1220.py tooling/cleanup-plan.json tooling/branch-archive-plan.json "$RUNNER_TEMP/"
+      - name: Check out active source branch
+        run: git checkout -B fix/performance-control-1.2.20 origin/fix/performance-control-1.2.20
+      - name: Curate source and archive retired branch tips before deletion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import runpy,os,traceback
+          try:runpy.run_path(os.environ['RUNNER_TEMP']+'/cleanup1220.py',run_name='__main__')
+          except BaseException:
+              print('::error::'+traceback.format_exc().replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+              raise
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repository-cleanup1220-proof
+          path: ${{ runner.temp }}/cleanup1220-result.json
+          if-no-files-found: ignore
