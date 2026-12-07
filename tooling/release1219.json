@@ -1,0 +1,69 @@
+{
+  "version": "1.2.19",
+  "versionCode": 23,
+  "package": "net.graphite.vk",
+  "runtime_source_commit": "09c8142660f9cb6cdfe0bc6f2990de904a41206a",
+  "upstream_teams_source": "d5b1048bf8adceb173bd6bbd6f4b042714a55055",
+  "license": "GPL-3.0",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "server": {
+    "revision": "1.2.8",
+    "sha256": {
+      "server": "7c2895c0220d97cc5ec80b3166317fd7d0d4a569a62d56b8c7fa5a76746d7974",
+      "server-arm64": "6950f97195e7f018072ab704906c228bcf4313aae9117f6214639d819c81a8ed"
+    }
+  },
+  "artifacts": [
+    {
+      "name": "Graphite-1.2.19-arm64-v8a.apk",
+      "bytes": 29553998,
+      "sha256": "8e6909816dae922c6447fd052ec4764c11e0d2ea255f1683f9ea2dd1eb921f8d"
+    },
+    {
+      "name": "Graphite-1.2.19-armeabi-v7a.apk",
+      "bytes": 30117798,
+      "sha256": "6c96fc5096d86407c860628c49814787b114167e2156aa0177bc73f760493171"
+    },
+    {
+      "name": "Graphite-1.2.19-x86_64.apk",
+      "bytes": 30267548,
+      "sha256": "605fea3a96807fe54c76921801e17e74a9f7d4ded00b1fb4f9447d20f728a121"
+    },
+    {
+      "name": "Graphite-1.2.19-universal.apk",
+      "bytes": 46120849,
+      "sha256": "a84bcdffffebb470d493b578690bdb13d50da7875c1633e9f430310c8d4f7356"
+    }
+  ],
+  "jvm_tests": 171,
+  "jvm_failures": 0,
+  "python_tests": 148,
+  "go_tests_passed": true,
+  "server_tests_passed": true,
+  "device_validation": "not_performed",
+  "blocked_direct_vps_e2e": {
+    "direct_vps_blocked": true,
+    "guest_ok": true,
+    "physical_android_test": false,
+    "encrypted_guest_reused": true,
+    "transports": [
+      {
+        "transport": "udp",
+        "https_via_turn": true,
+        "exit_ip": "195.82.146.67"
+      },
+      {
+        "transport": "tcp",
+        "https_via_turn": true,
+        "exit_ip": "195.82.146.67"
+      }
+    ],
+    "blocked_rule_present_during_test": true
+  },
+  "native_vpn_binary_replaced": false,
+  "default_provider": "vk-teams",
+  "previous_provider_selectable": true,
+  "offline_personal_profiles": true,
+  "direct_admin_api_optional_for_saved_profile": true,
+  "universal_network_bypass_guaranteed": false
+}
