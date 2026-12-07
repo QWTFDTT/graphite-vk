@@ -35,7 +35,7 @@ for x in m['artifacts']:
    probe=json.loads(subprocess.check_output([str(candidate),'-upgrade-check'],text=True))
    assert probe['revision']==revision and probe['family']=='graphite-subscription-v1'
   libs=[n for n in z.namelist() if re.fullmatch(r'lib/[^/]+/libclient.so',n)]
-  assert libs and all(b'-graphite-teams-helper' in z.read(n) and b'u.myteam.vmailru.net' in z.read(n) for n in libs)
+  assert libs and all(b'main.graphiteTeamsHelper' in z.read(n) and b'main.newTeamsProvider' in z.read(n) and b'u.myteam.vmailru.net' in z.read(n) for n in libs)
 
 def gh(*args):return subprocess.check_output(['gh',*args],text=True)
 def api(path):return json.loads(gh('api','repos/'+REPO+'/'+path+('&' if '?' in path else '?')+'verify='+str(time.time_ns())))
