@@ -212,6 +212,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     var busy by remember{mutableStateOf(false)}
     var startJob by remember{mutableStateOf<Job?>(null)}
     var startIssue by rememberSaveable{mutableStateOf<String?>(null)}
+    var startPhase by remember{mutableStateOf("Подготовка подключения…")}
     val turnTransport by store.turnTransport.collectAsStateWithLifecycle("tcp")
     var loginBusy by remember{mutableStateOf(false)}
     var loggedIn by remember{mutableStateOf(VkAuthWebViewManager.hasVkSessionCookie())}
@@ -222,13 +223,14 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     val assignedCalls by cfg.assignedCalls.collectAsStateWithLifecycle()
     val role by cfg.role.collectAsStateWithLifecycle()
     val vpnSource by cfg.vpnSource.collectAsStateWithLifecycle()
-    val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"VPN включён";else->"VPN выключен"}
+    val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"VPN включён";busy->"Подготовка подключения";else->"VPN выключен"}
     val stateColor=if(running)Color(0xFF9DE6C1) else if(connecting||reconnecting)Color(0xFFFFD38A) else Color(0xFFC6CBD3)
     val transition=rememberInfiniteTransition(label="silver")
     val shine by transition.animateFloat(0f,1f,infiniteRepeatable(tween(6000, easing=LinearEasing),RepeatMode.Reverse),label="sheen")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
         Spacer(Modifier.height(16.dp))
         Text(status,style=MaterialTheme.typography.headlineMedium,color=stateColor)
+        if(busy)Text(startPhase,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Text(if(peer.isBlank())"Добавьте подписку или свой сервер" else peer,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(32.dp))
@@ -242,7 +244,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                 .border(1.dp,Color(0xFF555B65),CircleShape).clickable(role=Role.Button) {
                     if(busy||running||connecting||reconnecting){startJob?.cancel();TunnelControl.stop(ctx);busy=false;return@clickable}
                     if(peer.isBlank()&&role!="admin"){onSetup();return@clickable}
-                    busy=true;startIssue=null
+                    busy=true;startIssue=null;startPhase="Разрешение Android на VPN…"
                     startJob=scope.launch {
                         try {
                             commandMutex.withLock {
@@ -253,19 +255,29 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                                     val activity=MainActivity.currentActivity?:error("Вернитесь в приложение и повторите подключение")
                                     if(!activity.awaitVpnConsent())return@withLock
                                     ensureActive()
-                                    if(!graphiteUsesAdminVpn(role,cfg.vpnSource.value)) {
-                                        GraphiteServerTurn.prepareStart(ctx)
-                                    } else {
-                                        GraphiteAdminVpn.prepareStart(ctx)
+                                    kotlinx.coroutines.withTimeout(180000L) {
+                                        if(!graphiteUsesAdminVpn(role,cfg.vpnSource.value)) {
+                                            GraphiteServerTurn.prepareStart(ctx){startPhase=it}
+                                        } else {
+                                            GraphiteAdminVpn.prepareStart(ctx){startPhase=it}
+                                        }
                                     }
+                                    startPhase="Запуск VPN-клиента…"
                                     ensureActive()
                                     check(MainActivity.currentActivity===activity){"Вернитесь в приложение и повторите подключение"}
                                     TunnelControl.startFromSavedSettings(ctx)
                                 }
                                 delay(1200)
                             }
-                        } catch(e:CancellationException){throw e}
-                        catch(e:Exception){startIssue=e.message?:"Не удалось подключиться"}
+                        } catch(e:kotlinx.coroutines.TimeoutCancellationException){startIssue="Подготовка подключения превысила 3 минуты. Проверьте доступность выбранного сервера $peer. Это ещё не запуск потоков VPN."}
+                        catch(e:CancellationException){throw e}
+                        catch(e:Exception){startIssue=when(e){
+                            is java.net.SocketTimeoutException -> "Сервер $peer не ответил вовремя. Проверьте адрес и доступность сети."
+                            is java.net.UnknownHostException -> "Не удалось определить адрес сервера. Проверьте DNS и адрес подключения."
+                            is javax.net.ssl.SSLException -> "Не удалось проверить защищённое соединение с сервером. Проверьте дату телефона и отпечаток сервера; не отключайте проверку сертификата."
+                            is java.net.ConnectException -> "Не удалось связаться с выбранным сервером $peer."
+                            else -> e.message?:"Не удалось подготовить подключение"
+                        }}
                         finally {busy=false}
                     }
                 },contentAlignment=Alignment.Center) {

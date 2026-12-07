@@ -82,11 +82,12 @@ object GraphiteServerTurn {
         }
     }
 
-    suspend fun prepareStart(context:Context)=withContext(Dispatchers.IO){
+    suspend fun prepareStart(context:Context,onProgress:(String)->Unit={})=withContext(Dispatchers.IO){
         mutex.withLock {
             val cfg=GraphiteConfig.get(context)
             val link=cfg.subscription.value
             require(link.isNotBlank()){"Сначала добавьте подписку"}
+            onProgress("Подготовка VK TURN на сервере…")
             val (creds,expiry,calls,workers,requested)=fetch(context)
             require(cfg.subscription.value==link){"Подписка изменилась во время подключения. Повторите запуск."}
             cfg.saveSubscription(link,calls,workers)
@@ -175,7 +176,7 @@ object GraphiteServerVkAdmin {
 /** Administrator uses a normal revocable device access, never the server's master password. */
 object GraphiteAdminVpn {
     private val mutex=Mutex()
-    suspend fun prepareStart(context:Context)=mutex.withLock {
+    suspend fun prepareStart(context:Context,onProgress:(String)->Unit={})=mutex.withLock {
         val cfg=GraphiteConfig.get(context)
         val store=ServersStore(context)
         store.migrateLegacyServerIfNeeded()
@@ -183,12 +184,14 @@ object GraphiteAdminVpn {
         val server=servers.firstOrNull{it.id==cfg.activeServerId.value}?:servers.firstOrNull()
             ?:error("Откройте «Админка» и подключите свой сервер")
         require(server.adminApiToken.isNotBlank()&&server.adminCertPin.isNotBlank()){"Сначала подключите защищённую админку"}
+        onProgress("Связь с админкой ${server.ip}:56002…")
         val access=GraphiteServerVkAdmin.request(server,"vpn/prepare",FormBody.Builder().build())
         val token=access.optString("subscriptionToken")
         require(token.matches(Regex("[0-9a-f]{64}"))){"Сервер не выдал личный доступ администратора"}
         require(cfg.activeServerId.value.isBlank()||cfg.activeServerId.value==server.id){"Выбран другой сервер. Повторите подключение."}
         require(cfg.vpnSource.value=="admin"){"Профиль VPN изменён. Повторите подключение."}
+        onProgress("Загрузка личного доступа с ${server.ip}…")
         GraphiteSubscriptions.import(context,GraphiteAdminApi.subscriptionLink(server,token),adminManaged=true).getOrThrow()
-        GraphiteServerTurn.prepareStart(context)
+        GraphiteServerTurn.prepareStart(context,onProgress)
     }
 }
