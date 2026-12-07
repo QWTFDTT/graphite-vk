@@ -1,0 +1,115 @@
+{
+  "version": "1.2.21",
+  "versionCode": 25,
+  "package": "net.graphite.vk",
+  "runtime_source_commit": "c211c194512ee3c660ebd7c98b6bd177cd95a128",
+  "upstream_teams_source": "d5b1048bf8adceb173bd6bbd6f4b042714a55055",
+  "license": "GPL-3.0",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "server": {
+    "revision": "1.2.8",
+    "sha256": {
+      "server": "7c2895c0220d97cc5ec80b3166317fd7d0d4a569a62d56b8c7fa5a76746d7974",
+      "server-arm64": "6950f97195e7f018072ab704906c228bcf4313aae9117f6214639d819c81a8ed"
+    }
+  },
+  "artifacts": [
+    {
+      "name": "Graphite-1.2.21-arm64-v8a.apk",
+      "bytes": 29608777,
+      "sha256": "ba9cee693159e00993b6238d298ca9f860328180a9bc4734ababbbd260b1f004"
+    },
+    {
+      "name": "Graphite-1.2.21-armeabi-v7a.apk",
+      "bytes": 30172619,
+      "sha256": "d3cd94a9577a7bfd62af87e0e1860269ff0c3483854f1aedd2e37cfb1c753732"
+    },
+    {
+      "name": "Graphite-1.2.21-x86_64.apk",
+      "bytes": 30322273,
+      "sha256": "8f170d40a91e536ddeeaa6ff3e424666c63ac6083353437ecb2cb928a8e3725f"
+    },
+    {
+      "name": "Graphite-1.2.21-universal.apk",
+      "bytes": 46175831,
+      "sha256": "2771e21e1b94243a34430c243163e4eb0b8959b8751144a9153881565aa56104"
+    }
+  ],
+  "jvm_tests": 191,
+  "jvm_failures": 0,
+  "python_tests": 179,
+  "go_tests_passed": true,
+  "server_tests_passed": true,
+  "device_validation": "not_performed",
+  "multichannel_e2e": {
+    "direct_vps_blocked": true,
+    "independent_guest_groups": true,
+    "android_device_test": false,
+    "control_relay_and_account_turn_ok": true,
+    "cases": [
+      {
+        "case": "teams-2x4-udp",
+        "requested_workers": 8,
+        "https_via_turn": true,
+        "exit_ip": "195.82.146.67",
+        "ready_lines": 8
+      },
+      {
+        "case": "teams-2x4-tcp",
+        "requested_workers": 8,
+        "https_via_turn": true,
+        "exit_ip": "195.82.146.67",
+        "ready_lines": 8
+      },
+      {
+        "case": "account-1x4-udp",
+        "requested_workers": 4,
+        "https_via_turn": true,
+        "exit_ip": "195.82.146.67",
+        "ready_lines": 4
+      }
+    ],
+    "validated_application_version": "1.2.20",
+    "reused_proof_with_unchanged_go_transport_source": true
+  },
+  "native_vpn_binary_replaced": false,
+  "default_provider": "auto-vk-calls-then-teams",
+  "previous_provider_selectable": true,
+  "max_guest_channels": 10,
+  "max_workers_per_channel": 8,
+  "configured_max_workers": 80,
+  "live_test_workers": 8,
+  "offline_personal_profiles": true,
+  "control_relay_tls_passthrough": true,
+  "control_relay_can_decrypt": false,
+  "linear_speed_scaling_guaranteed": false,
+  "universal_network_bypass_guaranteed": false,
+  "fallback_preparation_deadline_seconds": 25,
+  "zero_ready_fallback_seconds": 25,
+  "manual_providers_selectable": true,
+  "user_backup_format": "graphite-users-v1",
+  "user_backup_cipher": "AES-256-GCM",
+  "user_backup_kdf": "PBKDF2-HMAC-SHA256-210000",
+  "user_restore_mode": "merge-missing-only",
+  "native_backup_restore_e2e": {
+    "network_namespace": true,
+    "production_changed": false,
+    "real_native_restore": true,
+    "keys_tokens_limits_expiry_preserved": true,
+    "idempotent_without_restart": true,
+    "post_write_failure_rollback": true
+  },
+  "live_readonly_user_export": {
+    "validated": true,
+    "users": 6,
+    "devices": 5,
+    "production_data_changed": false
+  },
+  "live_authenticated_ssh_bridge": {
+    "pinned_original_tls": true,
+    "invalid_bearer_status": 403,
+    "valid_bearer_status": 200,
+    "ssh_banner_verified": true,
+    "vpn_pid_unchanged": 2784
+  }
+}
