@@ -23,7 +23,7 @@ internal data class GraphiteUpdatePlan(val operation:String,val sha256:String,va
     }
 }
 internal fun graphiteUpdateError(code:String):String=when(code) {
-    "DIFFERENT_SERVER_FAMILY"->"На VPS другая сборка WDTT. Используйте «Обновить управление сервером» ниже. VPN-движок не заменён; переустановка не нужна."
+    "DIFFERENT_SERVER_FAMILY"->"Обновление VPN-движка остановлено: на VPS другая сборка WDTT. Используйте «Обновить управление сервером» ниже. VPN-движок не заменён; переустановка не нужна."
     "NEWER_SERVER_INSTALLED"->"На VPS более новая серверная версия. Понижение заблокировано."
     "CUSTOM_SERVICE_EXECUTABLE","UNSUPPORTED_INSTALLATION","INCOMPATIBLE_SERVICE_ARGUMENTS"->"Это другая или нестандартная серверная сборка. Автообновление остановлено до замены файлов; нужна проверка совместимости."
     "SERVER_CHANGED_SINCE_CONFIRMATION","SERVER_CHANGED_DURING_UPDATE"->"Сервер изменился после проверки. Обновление остановлено; проверьте его заново."
