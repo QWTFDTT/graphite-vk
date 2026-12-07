@@ -28,6 +28,12 @@ class GraphiteConfig private constructor(context: Context) {
     fun selectVpnSource(value:String){require(value in listOf("admin","subscription"));prefs.edit().putString("vpn_source",value).apply();vpnSource.value=value}
     val transportProvider=MutableStateFlow(prefs.getString("transport_provider_1219","teams")?:"teams")
     fun setTransportProvider(value:String){require(value in setOf("teams","calls"));check(prefs.edit().putString("transport_provider_1219",value).commit());transportProvider.value=value}
+    val guestChannels=MutableStateFlow(prefs.getInt("guest_channels_1220",1).coerceIn(1,10))
+    val limitSyncStatus=MutableStateFlow("Сохранённые лимиты. Для применения изменений из админки переподключите VPN.")
+    fun setGuestChannels(value:Int){require(value in 1..10);check(prefs.edit().putInt("guest_channels_1220",value).commit());guestChannels.value=value}
+    val controlRelay=MutableStateFlow(prefs.getBoolean("control_relay_1220",true))
+    init{GraphiteControlRoute.enabled=controlRelay.value}
+    fun setControlRelay(value:Boolean){check(prefs.edit().putBoolean("control_relay_1220",value).commit());controlRelay.value=value;GraphiteControlRoute.enabled=value}
     val activeServerId=MutableStateFlow(prefs.getString("active_server_id","")?:"")
     fun selectServer(id:String){prefs.edit().putString("active_server_id",id).apply();activeServerId.value=id}
     // Parameters obtained from the broker, not a claim that a TURN path is READY.
@@ -63,7 +69,7 @@ object GraphiteHttps {
         buildClient(pin).newBuilder().readTimeout(120,TimeUnit.SECONDS).callTimeout(150,TimeUnit.SECONDS).build()
     }
     private fun buildClient(pin:String?):OkHttpClient {
-        val builder=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS)
+        val builder=OkHttpClient.Builder().socketFactory(GraphiteControlRoute.socketFactory).connectTimeout(15,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS)
             .callTimeout(35,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false)
         if(!pin.isNullOrBlank()) {
             require(pin.startsWith("sha256/")){"Неверный отпечаток сертификата"}
@@ -117,7 +123,9 @@ object GraphiteSubscriptions {
             store.saveConnectionPassword(profile.password)
             store.saveVkAuthMode("account");store.saveTurnHosts("");store.saveManualPortsEnabled(false)
             store.saveConnectionMode(SettingsStore.CONNECTION_MODE_VPN)
-            GraphiteConfig.get(context).saveSubscription(raw,calls,workers)
+            val control=if(uri.scheme=="qwdtt")GraphiteGuestLimits.controlLink(uri.getQueryParameter("control").orEmpty(),profile.peer) else null
+            GraphiteConfig.get(context).saveSubscription(control?:raw,calls,workers)
+            GraphiteConfig.get(context).setGuestChannels(calls)
             if(uri.scheme=="qwdtt"&&uri.getQueryParameter("provider")=="teams")GraphiteConfig.get(context).setTransportProvider("teams")
             GraphiteConfig.get(context).selectVpnSource(if(adminManaged)"admin" else "subscription")
             Result.success(calls)

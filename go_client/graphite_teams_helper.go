@@ -66,9 +66,18 @@ func graphiteTeamsHelper(args []string) bool {
 		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "code": code, "stage": stage})
 	}
 	// This branch runs before the ordinary stdin logger. Key material never enters argv or logs.
-	if len(args) != 3 || (args[2] != "explicit" && args[2] != "background") {
+	if (len(args) != 3 && len(args) != 4) || (args[2] != "explicit" && args[2] != "background") {
 		fail("ARGUMENT", "storage")
 		return true
+	}
+	group := 0
+	if len(args) == 4 {
+		var e error
+		group, e = strconv.Atoi(args[3])
+		if e != nil || group < 0 || group > 9 {
+			fail("ARGUMENT", "storage")
+			return true
+		}
 	}
 	line, err := bufio.NewReader(io.LimitReader(os.Stdin, 128)).ReadString('\n')
 	if err != nil {
@@ -82,7 +91,7 @@ func graphiteTeamsHelper(args []string) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 80*time.Second)
 	defer cancel()
-	c, err := p.fetch(ctx, 0)
+	c, err := p.fetch(ctx, group)
 	if err != nil {
 		var f *teamsFailure
 		if errors.As(err, &f) {

@@ -395,6 +395,11 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
     val mode by cfg.role.collectAsStateWithLifecycle()
     val provider by cfg.transportProvider.collectAsStateWithLifecycle()
     val source by cfg.vpnSource.collectAsStateWithLifecycle()
+    val guestChannels by cfg.guestChannels.collectAsStateWithLifecycle()
+    val allowedWorkers by cfg.workers.collectAsStateWithLifecycle()
+    val limitSync by cfg.limitSyncStatus.collectAsStateWithLifecycle()
+    val relay by cfg.controlRelay.collectAsStateWithLifecycle()
+    var syncingLimits by remember{mutableStateOf(false)}
     val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
     var subscriptionDialog by remember{mutableStateOf(false)}
     if(subscriptionDialog)GraphiteSubscriptionDialog{subscriptionDialog=false}
@@ -411,6 +416,10 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
                 }
             }
             Text("Teams запускает сохранённый профиль без прямого обращения к IP VPS. Подписка и личный ключ доступа всё равно нужны. При ограничениях гостевого сервиса можно вернуть прежний способ.",style=MaterialTheme.typography.bodySmall)
+            Text("Лимит: $guestChannels каналов × $allowedWorkers потоков = ${guestChannels*allowedWorkers}. Меняется администратором в карточке доступа.",style=MaterialTheme.typography.bodyMedium)
+            Text(limitSync,style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled=!running&&!connecting&&!syncingLimits,onClick={syncingLimits=true;scope.launch{try{GraphiteGuestLimits.refresh(ctx)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){Toast.makeText(ctx,e.message?:"Не удалось обновить лимиты",Toast.LENGTH_LONG).show()}finally{syncingLimits=false}}}){Text(if(syncingLimits)"Проверка…" else "Обновить лимиты из админки")}
+            Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Резерв управления");Text("Зашифрованный доступ к админке через второй VPS. VPN идёт через прежний сервер.",style=MaterialTheme.typography.bodySmall)};Switch(relay,{cfg.setControlRelay(it)},enabled=!running&&!connecting)}
         }
         GraphitePanel {
             SettingAction(if(mode=="user")"Подписка" else "Мой сервер и VK",Icons.Outlined.Dns,onSetup)

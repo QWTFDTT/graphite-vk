@@ -152,7 +152,7 @@ fun GraphiteAdminPage() {
                 Text(if(entry.isDeactivated)"Доступ приостановлен" else "Активен · онлайн ${entry.activeDevices}",color=if(entry.isDeactivated)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     GraphiteCopyButton(GraphiteAdminApi.subscriptionLink(server,entry.subscriptionToken),entry.subscriptionToken.isNotBlank(),Modifier.weight(1f))
-                    GraphiteCopyButton(GraphiteOfflineProfile.create(server.ip,entry.password,entry.label,entry.workersPerCall),!busy&&!entry.isDeactivated,Modifier.weight(1f),"Офлайн")
+                    GraphiteCopyButton(GraphiteOfflineProfile.create(server.ip,entry.password,entry.label,entry.workersPerCall,entry.callLimit,GraphiteAdminApi.subscriptionLink(server,entry.subscriptionToken)),!busy&&!entry.isDeactivated,Modifier.weight(1f),"Офлайн")
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     TextButton(enabled=!busy,onClick={busy=true;error="";scope.launch{val result=if(entry.isDeactivated)AdminApiClient.activatePassword(server.ip,56002,server.adminApiToken,entry.password) else AdminApiClient.deactivatePassword(server.ip,56002,server.adminApiToken,entry.password);if(result is AdminApiClient.Result.Failure){error=result.message;busy=false}else refresh(server)}}){Text(if(entry.isDeactivated)"Включить" else "Пауза")}
@@ -231,25 +231,32 @@ internal fun GraphiteServerWizard(existing:ManagedServer?,onDismiss:()->Unit,onC
 @Composable
 private fun GraphiteAccessDialog(server:ManagedServer,entry:AdminApiClient.AdminPassword?,onDismiss:()->Unit,onSaved:()->Unit) {
     val ctx=LocalContext.current;val scope=rememberCoroutineScope();var label by remember{mutableStateOf(entry?.label.orEmpty())}
+    val teams=remember{GraphiteConfig.get(ctx).transportProvider.value=="teams"}
     var calls by remember{mutableStateOf((entry?.callLimit?:1).toFloat())};var workers by remember{mutableStateOf((entry?.workersPerCall?:4).toFloat())}
     var days by remember{mutableStateOf("30")};var devices by remember{mutableStateOf("1")};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")}
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(if(entry==null)"Новый пользователь" else "Лимиты пользователя")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
         OutlinedTextField(label,{label=it.take(80)},label={Text("Имя / заметка")},singleLine=true,enabled=!busy)
-        Text("Звонков VK: ${calls.toInt()}",style=MaterialTheme.typography.titleMedium)
+        Text((if(teams)"Каналов Teams: " else "Звонков VK: ")+calls.toInt(),style=MaterialTheme.typography.titleMedium)
         Slider(calls,{calls=it},valueRange=1f..10f,steps=8,enabled=!busy)
         Text("Потоков на звонок: ${workers.toInt()}")
         Slider(workers,{workers=it},valueRange=1f..8f,steps=6,enabled=!busy)
-        Text("Начните с одного звонка и четырёх потоков. Дополнительные звонки увеличивают нагрузку и не гарантируют скорость.",style=MaterialTheme.typography.bodySmall)
+        Text("Итого: ${calls.toInt()} × ${workers.toInt()} = ${(calls*workers).toInt()} параллельных потоков. Каждый гостевой канал имеет отдельные TURN-параметры. Больше независимых каналов может увеличить скорость, но зависит от сети, CPU и ограничений VK.",style=MaterialTheme.typography.bodySmall)
+        Text("Изменения лимитов могут переподключить только этого пользователя. В приложении пользователя переподключите VPN для получения новых параметров.",style=MaterialTheme.typography.bodySmall)
         Text("Одна подписка — одно устройство. Для другого устройства создайте отдельный доступ.",style=MaterialTheme.typography.bodySmall)
         if(entry==null)OutlinedTextField(days,{days=it.filter(Char::isDigit)},label={Text("Срок, дней · 1–365")},singleLine=true,enabled=!busy)
-        if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Сервер подготавливает звонки…",style=MaterialTheme.typography.bodySmall)}
+        if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Сервер сохраняет лимиты…",style=MaterialTheme.typography.bodySmall)}
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     }},confirmButton={Button(enabled=!busy&&devices.toIntOrNull() in 1..10&&days.toIntOrNull() in 1..365,onClick={busy=true;error="";scope.launch{
         try {
-            val existing=entry?.vkHash.orEmpty().split(',').map{it.trim()}.filter{it.isNotBlank()}.take(calls.toInt())
-            val need=calls.toInt()-existing.size
-            val fresh=GraphiteServerVkAdmin.createCalls(server,need)
-            val hashes=(existing+fresh).take(calls.toInt()).joinToString(",")
+            val saved=entry?.vkHash.orEmpty().split(',').map{it.trim()}.filter{it.isNotBlank()}
+            val hashes=if(teams){
+                // Teams credentials are created on the client, never through the administrator's VK session.
+                saved.joinToString(",").ifBlank{(1..calls.toInt()).joinToString(","){"graphite_teams_guest_${it}_v1"}}
+            }else{
+                val existing=saved.filterNot{it.startsWith("graphite_teams_guest_")}.take(calls.toInt())
+                val fresh=GraphiteServerVkAdmin.createCalls(server,calls.toInt()-existing.size)
+                (existing+fresh).take(calls.toInt()).joinToString(",")
+            }
             GraphiteAdminApi.save(server,entry?.password,label,hashes,calls.toInt(),workers.toInt(),devices.toInt(),days.toInt()).getOrThrow()
             onSaved()
         }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось сохранить пользователя"}finally{busy=false}
