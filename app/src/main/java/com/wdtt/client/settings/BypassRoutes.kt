@@ -118,7 +118,7 @@ object BypassRoutes {
                         Log.d(TAG, "auto-refresh stopped (disabled in settings)")
                         break
                     }
-                    val raw = store.bypassRoutes.first()
+                    val raw = store.effectiveBypassRules()
                     if (!hasDomainRules(raw)) continue
                     val result = buildAllowedIps(raw, app)
                     val previous = lastAppliedAllowedIps

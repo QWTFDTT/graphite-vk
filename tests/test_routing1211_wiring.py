@@ -7,14 +7,11 @@ class Routing1211Wiring(unittest.TestCase):
    self.assertIn('.appRoutingPlan(', (J/filename).read_text())
  def test_automatic_policy_is_enforced_by_store(self):
   s=(J/'settings/SettingsStore.kt').read_text()
-  self.assertIn('GraphiteAppRoutingPolicy.automaticPlan(',s)
+  self.assertIn('GraphiteAppRoutingPolicy.choicePlan(',s)
   self.assertIn('migrateAutomaticAppRouting()',s)
   self.assertIn('prefs.remove(RU_APPS_FORCE_VPN)',s)
- def test_screen_displays_automatic_policy_without_edit_controls(self):
-  s=(J/'GraphiteApp.kt').read_text();s=s[s.index('private fun RoutingPage'):s.index('private fun SettingsPage')]
-  self.assertIn('GraphiteAppRoutingPolicy.automaticDirectPackages(',s)
-  for old in ['saveRuAppsDirect','toggleRoutingApp','Checkbox(','Switch(','ModalBottomSheet']:
-   self.assertNotIn(old,s)
+ def test_screen_displays_selectable_policy(self):
+  s=(J/'GraphiteApp.kt').read_text();self.assertIn('GraphiteAppRoutingPolicy.choiceDirectPackages(',s)
  def test_raw_empty_whitelist_is_not_fail_open(self):
   s=(J/'tunnel/RawTunVpnService.kt').read_text()
   self.assertNotIn('fail-open: full traffic will tunnel',s)

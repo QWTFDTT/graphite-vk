@@ -96,7 +96,7 @@ class WireGuardHelper(context: Context) {
                 BypassRoutes.noteAppliedAllowedIps("0.0.0.0/0")
                 bypassExcludeCount = 0
             } else {
-                val bypassRaw = settingsStore.bypassRoutes.first()
+                val bypassRaw = settingsStore.effectiveBypassRules()
                 val bypass = BypassRoutes.buildAllowedIps(bypassRaw, appContext)
                 if (bypass.unresolved.isNotEmpty()) {
                     Log.w("WG", "Bypass unresolved: ${bypass.unresolved.joinToString()}")

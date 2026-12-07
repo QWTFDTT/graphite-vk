@@ -5,6 +5,14 @@ data class GraphiteAppRoutePlan(val onlySelected: Boolean, val packages: Set<Str
 data class GraphiteAppRouteSelection(val selected: Set<String>, val forcedVpn: Set<String>)
 
 object GraphiteAppRoutingPolicy {
+    fun choiceDirectPackages(mode:String,manual:Set<String>,transport:Set<String>):Set<String> = when(mode) {
+        "full" -> transport
+        "manual" -> manual + transport
+        else -> GraphiteRuApps.packages + transport
+    }
+    fun choicePlan(mode:String,manual:Set<String>,transport:Set<String>,installed:Set<String>):GraphiteAppRoutePlan =
+        GraphiteAppRoutePlan(false,choiceDirectPackages(mode,manual,transport).intersect(installed))
+
     /** Built-in app policy is immutable. Old whitelist selections are NOT direct exclusions. */
     fun legacyDirectExceptions(selected: Set<String>, wasWhitelist: Boolean): Set<String> =
         if (wasWhitelist) emptySet() else selected
