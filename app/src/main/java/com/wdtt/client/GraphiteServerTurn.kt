@@ -22,6 +22,7 @@ import org.json.JSONObject
 object GraphiteServerTurn {
     private val mutex=Mutex()
     private data class Allocation(val creds:Map<String,VkTurnCreds>,val expires:Long,val calls:Int,val workers:Int,val requested:Int)
+    private var guestProfile=""
     private var localAdminId=""
     private var localAdminLink=""
     private var localHashes=emptySet<String>()
@@ -128,8 +129,39 @@ object GraphiteServerTurn {
     suspend fun prepareLocalAdmin(context:Context,server:ManagedServer,onProgress:(String)->Unit)=withContext(Dispatchers.IO){
         mutex.withLock{prepareLocalAdminLocked(context,server,onProgress,allowInteractive=true)}
     }
+    suspend fun prepareGuestIfSaved(context:Context,onProgress:(String)->Unit={}):Boolean=withContext(Dispatchers.IO){
+        mutex.withLock{prepareGuestLocked(context,onProgress,explicit=true)}
+    }
+    private suspend fun prepareGuestLocked(context:Context,onProgress:(String)->Unit,explicit:Boolean):Boolean {
+        val cfg=GraphiteConfig.get(context)
+        if(cfg.transportProvider.value!="teams")return false
+        val store=SettingsStore(context);val peer=store.peer.first();val password=store.connectionPassword.first()
+        if(peer.isBlank()||password.isBlank())return false
+        if(cfg.role.value=="admin"&&cfg.vpnSource.value=="admin"){
+            val servers=ServersStore(context).servers.first()
+            val selected=servers.firstOrNull{it.id==cfg.activeServerId.value}?:servers.firstOrNull()
+            if(selected!=null){
+                val savedHost=java.net.URI("turn://$peer").host.orEmpty().trim('[',']')
+                require(savedHost.equals(selected.ip.trim('[',']'),ignoreCase=true)){"Сохранённый ключ относится к другому серверу. Выберите его либо импортируйте офлайн-доступ нужного сервера."}
+            }
+        }
+        val profile=GraphiteTeamsPolicy.profileKey(peer,password)
+        val oldHashes=store.vkHashes.first().split(',').map{stripVkUrlStatic(it.trim())}.filter{it.matches(Regex("[A-Za-z0-9_-]{8,1024}"))}.distinct()
+        val alias=oldHashes.firstOrNull()?:"graphite_teams_guest_v1"
+        onProgress("VK Teams: гостевой доступ без обращения к IP сервера…")
+        val allocation=GraphiteTeams.fetch(context,profile,explicit)
+        require(GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile&&cfg.transportProvider.value=="teams"){"Профиль изменён. Повторите подключение."}
+        if(oldHashes.isEmpty())store.save(peer,alias,"",cfg.workers.value,"udp",9000,serverAccountWorkers=cfg.workers.value)
+        guestProfile=profile;localAdminId="";localAdminLink="";localHashes=emptySet()
+        cachedLink=cfg.subscription.value;cached=mapOf(alias to allocation.creds);cachedUntil=allocation.expiresAt
+        cfg.preparedCalls.value=1;cfg.assignedCalls.value=1
+        onProgress("VK Teams: доступ готов, запуск туннеля…")
+        return true
+    }
     suspend fun prepareStart(context:Context,onProgress:(String)->Unit={})=withContext(Dispatchers.IO){
         mutex.withLock {
+            if(prepareGuestLocked(context,onProgress,explicit=true))return@withLock
+            guestProfile=""
             val cfg=GraphiteConfig.get(context)
             localAdminId="";localAdminLink="";localHashes=emptySet()
             val link=cfg.subscription.value
@@ -149,7 +181,16 @@ object GraphiteServerTurn {
 
     suspend fun credentials(context:Context,hashes:List<String>,force:Boolean=false):Map<String,VkTurnCreds> = withContext(Dispatchers.IO){
         mutex.withLock {
-            val link=GraphiteConfig.get(context).subscription.value
+            val activeCfg=GraphiteConfig.get(context)
+            if(activeCfg.transportProvider.value=="teams"){
+                val store=SettingsStore(context)
+                val profile=GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())
+                if(guestProfile!=profile||cached.isEmpty()||System.currentTimeMillis()+15000>=cachedUntil||force){
+                    require(prepareGuestLocked(context,{},explicit=false)){"Нужен сохранённый профиль с личным ключом доступа"}
+                }
+                return@withLock cached.filterKeys{it in hashes}.also{require(it.isNotEmpty()){"Профиль изменился. Повторите запуск."}}
+            }
+            val link=activeCfg.subscription.value
             if(!force&&cachedLink==link&&System.currentTimeMillis()+15000<cachedUntil){
                 val found=cached.filterKeys{it in hashes}
                 if(found.size==hashes.distinct().size)return@withLock found
@@ -239,6 +280,7 @@ object GraphiteServerVkAdmin {
 object GraphiteAdminVpn {
     private val mutex=Mutex()
     suspend fun prepareStart(context:Context,onProgress:(String)->Unit={})=mutex.withLock {
+        if(GraphiteServerTurn.prepareGuestIfSaved(context,onProgress))return@withLock
         val cfg=GraphiteConfig.get(context)
         val store=ServersStore(context)
         store.migrateLegacyServerIfNeeded()
