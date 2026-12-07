@@ -223,30 +223,32 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     val assignedCalls by cfg.assignedCalls.collectAsStateWithLifecycle()
     val role by cfg.role.collectAsStateWithLifecycle()
     val vpnSource by cfg.vpnSource.collectAsStateWithLifecycle()
-    val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"VPN включён";busy->"Подготовка подключения";else->"VPN выключен"}
+    val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"VPN включён";busy->"Подготовка";else->"VPN выключен"}
     val stateColor=if(running)Color(0xFF9DE6C1) else if(connecting||reconnecting)Color(0xFFFFD38A) else Color(0xFFC6CBD3)
     val transition=rememberInfiniteTransition(label="silver")
     val shine by transition.animateFloat(0f,1f,infiniteRepeatable(tween(6000, easing=LinearEasing),RepeatMode.Reverse),label="sheen")
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(16.dp))
+    var issueDialog by remember{mutableStateOf(false)}
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=24.dp)) {
+      val showDetails=maxHeight>=380.dp
+      val powerSize=GraphiteBootstrapPolicy.powerSize(maxHeight.value,showDetails).dp
+      Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.SpaceEvenly) {
         val headerScale=GraphiteRepairPolicy.headerScale(LocalDensity.current.fontScale)
-        Column(Modifier.fillMaxWidth().height((180*headerScale).dp),horizontalAlignment=Alignment.CenterHorizontally){
-            Box(Modifier.fillMaxWidth().height((72*headerScale).dp),contentAlignment=Alignment.Center){
-                Text(status,style=MaterialTheme.typography.headlineMedium,color=stateColor,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+        Column(Modifier.fillMaxWidth().height(88.dp),horizontalAlignment=Alignment.CenterHorizontally){
+            Box(Modifier.fillMaxWidth().height(30.dp),contentAlignment=Alignment.Center){
+                Text(status,style=MaterialTheme.typography.headlineMedium,color=stateColor,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
-            Box(Modifier.fillMaxWidth().height((72*headerScale).dp),contentAlignment=Alignment.Center){
-                Text(if(busy)startPhase else "",fontSize=14.sp,lineHeight=18.sp,maxLines=3,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.fillMaxWidth().height(38.dp),contentAlignment=Alignment.Center){
+                Text(if(busy)startPhase else "",fontSize=14.sp,lineHeight=18.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(if(peer.isBlank())"Добавьте подписку или свой сервер" else peer,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.height(32.dp))
-        Box(contentAlignment=Alignment.Center,modifier=Modifier.size(216.dp)
+        Box(contentAlignment=Alignment.Center,modifier=Modifier.size(powerSize)
             .background(Brush.radialGradient(listOf(Color.White.copy(alpha=if(running).09f else .035f),Color.Transparent)),CircleShape)) {
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(if(running)Color(0xFF64D7A2)else Color(0xFF30333B),radius=size.minDimension*.49f,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                 drawCircle(Brush.linearGradient(listOf(Color(0xFF363A43),Color(0xFFDADEE5),Color(0xFF363A43)),start=Offset(size.width*shine,0f),end=Offset(size.width,size.height)),radius=size.minDimension*.42f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
             }
-            Box(Modifier.size(156.dp).clip(CircleShape).background(Brush.linearGradient(if(running)listOf(Color(0xFF5D8D79),Color(0xFF254A3A),Color(0xFF142B22))else listOf(Color(0xFF464B55),Color(0xFF25282F),Color(0xFF14161B))))
+            Box(Modifier.size(powerSize*.72f).clip(CircleShape).background(Brush.linearGradient(if(running)listOf(Color(0xFF5D8D79),Color(0xFF254A3A),Color(0xFF142B22))else listOf(Color(0xFF464B55),Color(0xFF25282F),Color(0xFF14161B))))
                 .border(1.dp,Color(0xFF555B65),CircleShape).clickable(role=Role.Button) {
                     if(busy||running||connecting||reconnecting){startJob?.cancel();TunnelControl.stop(ctx);busy=false;return@clickable}
                     if(peer.isBlank()&&role!="admin"){onSetup();return@clickable}
@@ -278,7 +280,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                         } catch(e:kotlinx.coroutines.TimeoutCancellationException){startIssue="Подготовка подключения превысила 3 минуты. Проверьте доступность выбранного сервера $peer. Это ещё не запуск потоков VPN."}
                         catch(e:CancellationException){throw e}
                         catch(e:Exception){startIssue=when(e){
-                            is java.net.SocketTimeoutException -> "Сервер $peer не ответил вовремя. Проверьте адрес и доступность сети."
+                            is java.net.SocketTimeoutException -> "$startPhase Превышено время ожидания ответа. Это не подтверждает блокировку VPN-порта."
                             is java.net.UnknownHostException -> "Не удалось определить адрес сервера. Проверьте DNS и адрес подключения."
                             is javax.net.ssl.SSLException -> "Не удалось проверить защищённое соединение с сервером. Проверьте дату телефона и отпечаток сервера; не отключайте проверку сертификата."
                             is java.net.ConnectException -> "Не удалось связаться с выбранным сервером $peer."
@@ -287,29 +289,30 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                         finally {busy=false}
                     }
                 },contentAlignment=Alignment.Center) {
-                if(busy||connecting||reconnecting) CircularProgressIndicator(Modifier.size(62.dp),color=Color.White,strokeWidth=2.dp)
-                else Icon(Icons.Outlined.PowerSettingsNew,if(running)"Отключить VPN" else "Включить VPN",Modifier.size(62.dp),tint=if(running)Color(0xFFB8FFDC) else Color(0xFFB9BFCA))
+                if(busy||connecting||reconnecting) CircularProgressIndicator(Modifier.size((powerSize*.28f).coerceAtMost(62.dp)),color=Color.White,strokeWidth=2.dp)
+                else Icon(Icons.Outlined.PowerSettingsNew,if(running)"Отключить VPN" else "Включить VPN",Modifier.size((powerSize*.28f).coerceAtMost(62.dp)),tint=if(running)Color(0xFFB8FFDC) else Color(0xFFB9BFCA))
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Metric("Транспорт","VK TURN",Modifier.weight(1f))
-            Metric("Потоки",if(running)workers.toString() else "—",Modifier.weight(1f))
+        if(showDetails){
+            Row(Modifier.fillMaxWidth().height(64.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                listOf("Транспорт" to "VK TURN","Потоки" to if(running)workers.toString() else "—").forEach{(label,value)->
+                    Surface(Modifier.weight(1f).fillMaxHeight(),shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface){
+                        Column(Modifier.padding(horizontal=14.dp,vertical=8.dp)){Text(label,fontSize=12.sp,maxLines=1);Text(value,fontSize=20.sp,fontWeight=FontWeight.Bold,maxLines=1)}
+                    }
+                }
+            }
+            Row(Modifier.height(44.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                Text("VK TURN",fontSize=12.sp)
+                listOf("udp","tcp").forEach{value->FilterChip(enabled=!running&&!connecting&&!busy,selected=turnTransport==value,onClick={scope.launch{store.saveTurnTransport(value)}},label={Text(value.uppercase())})}
+            }
         }
-        if((running||connecting)&&assignedCalls>0) {
-            if(preparedCalls<assignedCalls)Text("Часть звонков недоступна. Скорость может быть ниже.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+        val issue=startIssue?:error
+        Box(Modifier.fillMaxWidth().height(52.dp).clickable(enabled=!issue.isNullOrBlank()){issueDialog=true},contentAlignment=Alignment.Center){
+            Text(issue.orEmpty(),color=MaterialTheme.colorScheme.error,fontSize=12.sp,lineHeight=16.sp,maxLines=3,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
-        Spacer(Modifier.height(16.dp))
-        if(!running&&!connecting&&!busy){
-            Text("Сеть до VK TURN",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("udp","tcp").forEach{value->FilterChip(selected=turnTransport==value,onClick={scope.launch{store.saveTurnTransport(value)}},label={Text(value.uppercase())})}}
-            Text("Если сеть блокирует UDP, выберите TCP. При проблеме с TCP попробуйте UDP и подключитесь снова.",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        startIssue?.let{Text(it,color=MaterialTheme.colorScheme.error,fontSize=14.sp,modifier=Modifier.padding(top=12.dp))}
-        if(error!=null) Text("Соединение не установлено. Откройте диагностику.",Modifier.padding(top=16.dp),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(24.dp))
+      }
     }
+    if(issueDialog)AlertDialog(onDismissRequest={issueDialog=false},title={Text("Ошибка подключения")},text={Text(startIssue?:error.orEmpty())},confirmButton={TextButton(onClick={issueDialog=false}){Text("Понятно")}})
 }
 
 @Composable private fun GraphitePanel(content:@Composable ColumnScope.()->Unit) {

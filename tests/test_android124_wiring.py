@@ -12,7 +12,7 @@ class Android124Wiring(unittest.TestCase):
   self.assertLess(flow.index('onConnected='),flow.index('cfg.setRole("admin")'))
  def test_subscriber_metrics_are_not_admin_only(self):
   s=(JAVA/'GraphiteApp.kt').read_text();self.assertNotIn('if(role=="admin")Row',s)
-  self.assertIn('Metric("Транспорт"',s);self.assertIn('Metric("Потоки"',s)
+  self.assertIn('"Транспорт" to "VK TURN"',s);self.assertIn('"Потоки" to if(running)workers.toString()',s)
  def test_redundant_home_copy_removed(self):
   s=(JAVA/'GraphiteApp.kt').read_text()
   for phrase in ['Нажмите большую кнопку','Параметры звонков:','Профиль VPN: личный доступ администратора']:self.assertNotIn(phrase,s)
