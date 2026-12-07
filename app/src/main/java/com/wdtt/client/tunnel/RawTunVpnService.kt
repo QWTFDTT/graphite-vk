@@ -180,7 +180,7 @@ class RawTunVpnService : VpnService() {
     }
 
     private fun applyAppFilters(builder: Builder) {
-        val transport = setOf(packageName, "com.vkontakte.android", "com.vk.calls")
+        val transport = setOf(packageName)
         val plan = runBlocking(Dispatchers.IO) {
             SettingsStore(applicationContext).appRoutingPlan(transport, FORCE_FULL_TUNNEL)
         }

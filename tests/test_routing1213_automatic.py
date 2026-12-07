@@ -9,6 +9,6 @@ class Routing1213Automatic(unittest.TestCase):
   s=(J/'settings/SettingsStore.kt').read_text()
   for token in ['if (prefs[AUTOMATIC_APP_ROUTING_1213] == true) return@edit','prefs[LEGACY_APP_ROUTES_1213] = oldSelected','prefs[LEGACY_WHITE_1213] = oldWhitelist','prefs.remove(RU_APPS_FORCE_VPN)']:self.assertIn(token,s)
  def test_transport_is_not_an_editable_checkbox(self):
-  s=(J/'GraphiteApp.kt').read_text();self.assertIn('mode=="manual"&&app.pkg !in transport',s)
+  s=(J/'GraphiteApp.kt').read_text();self.assertIn('val editable=app.pkg !in transport',s)
  def test_build_code_and_version_are_newer(self):
-  s=(R/'app/build.gradle.kts').read_text();self.assertIn('versionCode = 21',s);self.assertIn('versionName = "1.2.17"',s)
+  s=(R/'app/build.gradle.kts').read_text();self.assertIn('versionCode = 22',s);self.assertIn('versionName = "1.2.18"',s)

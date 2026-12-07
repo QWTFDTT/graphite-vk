@@ -235,7 +235,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
         val headerScale=GraphiteRepairPolicy.headerScale(LocalDensity.current.fontScale)
         Column(Modifier.fillMaxWidth().height(88.dp),horizontalAlignment=Alignment.CenterHorizontally){
             Box(Modifier.fillMaxWidth().height(30.dp),contentAlignment=Alignment.Center){
-                Text(status,style=MaterialTheme.typography.headlineMedium,color=stateColor,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                Text(status,style=MaterialTheme.typography.headlineMedium,fontSize=22.sp,lineHeight=26.sp,color=stateColor,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
             Box(Modifier.fillMaxWidth().height(38.dp),contentAlignment=Alignment.Center){
                 Text(if(busy)startPhase else "",fontSize=14.sp,lineHeight=18.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -339,7 +339,7 @@ private fun RoutingPage(store:SettingsStore) {
     val running by TunnelManager.running.collectAsStateWithLifecycle()
     val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
     val reconnecting by TunnelManager.isReconnecting.collectAsStateWithLifecycle()
-    val transport=remember(ctx.packageName){setOf(ctx.packageName,"com.vkontakte.android","com.vk.calls")}
+    val transport=remember(ctx.packageName){setOf(ctx.packageName)}
     val manual=remember(rawManual){GraphiteAppRoutingPolicy.parse(rawManual)}
     val directPackages=remember(mode,manual,transport){GraphiteAppRoutingPolicy.choiceDirectPackages(mode,manual,transport)}
     var query by rememberSaveable{mutableStateOf("")};var filter by rememberSaveable{mutableIntStateOf(0)}
@@ -361,17 +361,17 @@ private fun RoutingPage(store:SettingsStore) {
                 RadioButton(selected=mode==value,onClick=null);Spacer(Modifier.width(8.dp));Text(label,fontSize=16.sp)
             }
         }
-        Text("В ручном режиме отмеченные приложения идут напрямую. VK — обязательный транспорт подключения и остаётся напрямую в любом режиме.",fontSize=14.sp)
+        Text("Нажатие на приложение сразу меняет его маршрут и включает ручной режим. Напрямую всегда идёт только само приложение Graphite.",fontSize=14.sp)
     }},confirmButton={TextButton(onClick={chooseMode=false}){Text("Закрыть")}})
     Column(Modifier.fillMaxSize().padding(horizontal=16.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Маршруты",style=MaterialTheme.typography.headlineSmall);Text(modeLabel,fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)};TextButton(enabled=enabled,onClick={chooseMode=true}){Text("Режим")}}
-        if(mode=="manual")Text("Отмеченные — напрямую, остальные — через VPN",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Галочка — напрямую. Без галочки — через VPN.",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,placeholder={Text("Найти приложение")},leadingIcon={Icon(Icons.Outlined.Search,null)},trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""}){Icon(Icons.Outlined.Close,"Очистить поиск")}},modifier=Modifier.fillMaxWidth().padding(top=8.dp),shape=RoundedCornerShape(16.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("Все","Напрямую","Через VPN").forEachIndexed{i,label->FilterChip(selected=filter==i,onClick={filter=i},label={Text(label,fontSize=14.sp)},modifier=Modifier.heightIn(min=44.dp))}}
         if(loading||connecting||reconnecting)LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(top=4.dp,bottom=12.dp)){
             if(!loading&&visible.isEmpty())item{Text("Приложения не найдены. Измените поиск или фильтр.",fontSize=16.sp,modifier=Modifier.padding(vertical=24.dp))}
-            items(visible,key={it.pkg}){app->val direct=app.pkg in directPackages;val editable=mode=="manual"&&app.pkg !in transport
+            items(visible,key={it.pkg}){app->val direct=app.pkg in directPackages;val editable=app.pkg !in transport
                 val base=Modifier.fillMaxWidth().heightIn(min=80.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF202228))
                 val row=if(editable)base.toggleable(value=direct,enabled=enabled,role=Role.Checkbox,onValueChange={change{store.toggleManualRoutingApp(app.pkg,transport)}}) else base.semantics(mergeDescendants=true){}
                 Row(row.padding(12.dp),verticalAlignment=Alignment.CenterVertically){Image(app.icon,null,Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)));Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(app.name,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=17.sp,fontWeight=FontWeight.Medium);Text(if(app.pkg in transport)"Напрямую · транспорт VPN" else if(direct)"Напрямую" else "Через VPN",fontSize=14.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
