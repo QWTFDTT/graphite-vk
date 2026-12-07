@@ -41,7 +41,7 @@ fun GraphiteSubscriptionDialog(onDismiss:()->Unit) {
     val ctx=LocalContext.current;val cfg=remember{GraphiteConfig.get(ctx)};val scope=rememberCoroutineScope()
     var link by remember{mutableStateOf(cfg.subscription.value)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")}
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},icon={Icon(Icons.Outlined.Link,null)},title={Text("Ваша подписка")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text("Вставьте ссылку, которую выдал администратор. SSH-доступ и пароль сервера не нужны.")
+        Text("Вставьте HTTPS-ссылку или офлайн-доступ qwdtt от администратора. Офлайн-доступ импортируется без обращения к IP VPS. SSH-доступ и пароль сервера не нужны.")
         OutlinedTextField(link,{link=it},label={Text("Ссылка подписки")},modifier=Modifier.fillMaxWidth(),maxLines=4,enabled=!busy)
         Text("VK и звонками управляет сервер администратора. Вход VK на вашем устройстве не нужен.",style=MaterialTheme.typography.bodySmall)
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
@@ -148,9 +148,13 @@ fun GraphiteAdminPage() {
             entries.filter{query.isBlank()||it.label.contains(query,ignoreCase=true)}.forEach {entry->key(entry.password){Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){Text(entry.label.ifBlank{"Пользователь"},Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);IconButton(onClick={editing=entry}){Icon(Icons.Outlined.Edit,"Лимиты пользователя")}}
                 Text("${entry.callLimit} звонков × ${entry.workersPerCall} потоков · до ${entry.maxDevices} устройств",style=MaterialTheme.typography.bodyMedium)
+                Text("«Офлайн» — личный ключ без загрузки с VPS. Не публикуйте ссылку; пауза, срок и удаление действуют на сервере.",style=MaterialTheme.typography.bodySmall)
                 Text(if(entry.isDeactivated)"Доступ приостановлен" else "Активен · онлайн ${entry.activeDevices}",color=if(entry.isDeactivated)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     GraphiteCopyButton(GraphiteAdminApi.subscriptionLink(server,entry.subscriptionToken),entry.subscriptionToken.isNotBlank(),Modifier.weight(1f))
+                    GraphiteCopyButton(GraphiteOfflineProfile.create(server.ip,entry.password,entry.label,entry.workersPerCall),!busy&&!entry.isDeactivated,Modifier.weight(1f),"Офлайн")
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     TextButton(enabled=!busy,onClick={busy=true;error="";scope.launch{val result=if(entry.isDeactivated)AdminApiClient.activatePassword(server.ip,56002,server.adminApiToken,entry.password) else AdminApiClient.deactivatePassword(server.ip,56002,server.adminApiToken,entry.password);if(result is AdminApiClient.Result.Failure){error=result.message;busy=false}else refresh(server)}}){Text(if(entry.isDeactivated)"Включить" else "Пауза")}
                     TextButton(enabled=!busy&&graphiteCanDeleteAccess(entry.password,server.adminPassword,activePassword,vpnRunning||vpnConnecting),onClick={pendingDelete=server to entry}){Text("Удалить",color=MaterialTheme.colorScheme.error)}
                 }
@@ -272,7 +276,7 @@ object GraphiteAdminApi {
 
 /** No secret is rendered in UI or Android's clipboard preview. */
 @Composable
-private fun GraphiteCopyButton(value:String,enabled:Boolean,modifier:Modifier=Modifier) {
+private fun GraphiteCopyButton(value:String,enabled:Boolean,modifier:Modifier=Modifier,label:String="Скопировать") {
     val ctx=LocalContext.current
     var copied by remember(value){mutableStateOf(false)}
     LaunchedEffect(copied){if(copied){delay(1800);copied=false}}
@@ -287,7 +291,7 @@ private fun GraphiteCopyButton(value:String,enabled:Boolean,modifier:Modifier=Mo
         AnimatedContent(targetState=copied,label="copy-confirmation"){done->
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Icon(if(done)Icons.Outlined.Check else Icons.Outlined.ContentCopy,null,Modifier.size(18.dp))
-                Text(if(done)"Скопировано" else "Скопировать")
+                Text(if(done)"Скопировано" else label)
             }
         }
     }

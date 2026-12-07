@@ -302,7 +302,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                 }
             }
             Row(Modifier.height(44.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                Text("VK TURN",fontSize=12.sp)
+                Text(if(cfg.transportProvider.value=="teams")"VK Teams" else "VK TURN",fontSize=12.sp)
                 listOf("udp","tcp").forEach{value->FilterChip(enabled=!running&&!connecting&&!busy,selected=turnTransport==value,onClick={scope.launch{store.saveTurnTransport(value)}},label={Text(value.uppercase())})}
             }
         }
@@ -393,6 +393,7 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
     val running by TunnelManager.running.collectAsStateWithLifecycle()
     val cfg=remember{GraphiteConfig.get(ctx)}
     val mode by cfg.role.collectAsStateWithLifecycle()
+    val provider by cfg.transportProvider.collectAsStateWithLifecycle()
     val source by cfg.vpnSource.collectAsStateWithLifecycle()
     val connecting by TunnelManager.isConnecting.collectAsStateWithLifecycle()
     var subscriptionDialog by remember{mutableStateOf(false)}
@@ -401,6 +402,16 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
     LaunchedEffect(Unit){workers=store.vkAccountWorkersPerHash.first().toFloat()}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Настройки",style=MaterialTheme.typography.headlineLarge)
+        GraphitePanel {
+            Text("Транспорт VK",style=MaterialTheme.typography.titleMedium)
+            listOf("teams" to "VK Teams · без аккаунта (как TARVIS)","calls" to "VK звонки · серверная выдача").forEach{(value,label)->
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=!running&&!connecting){cfg.setTransportProvider(value)},verticalAlignment=Alignment.CenterVertically){
+                    RadioButton(selected=provider==value,onClick=null,enabled=!running&&!connecting)
+                    Spacer(Modifier.width(8.dp));Text(label,Modifier.weight(1f))
+                }
+            }
+            Text("Teams запускает сохранённый профиль без прямого обращения к IP VPS. Подписка и личный ключ доступа всё равно нужны. При ограничениях гостевого сервиса можно вернуть прежний способ.",style=MaterialTheme.typography.bodySmall)
+        }
         GraphitePanel {
             SettingAction(if(mode=="user")"Подписка" else "Мой сервер и VK",Icons.Outlined.Dns,onSetup)
             SettingAction("Режим: "+if(mode=="admin")"администратор" else "пользователь",Icons.Outlined.ManageAccounts){

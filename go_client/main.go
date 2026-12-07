@@ -109,6 +109,9 @@ func sanitizeHashCheckMessage(message string) string {
 }
 
 func main() {
+	if graphiteTeamsHelper(os.Args[1:]) {
+		return
+	}
 	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
 
 	ctx, cancel := context.WithCancel(context.Background())
