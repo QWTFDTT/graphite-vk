@@ -11,4 +11,4 @@ class Routing1213Automatic(unittest.TestCase):
  def test_transport_is_not_an_editable_checkbox(self):
   s=(J/'GraphiteApp.kt').read_text();self.assertIn('val editable=app.pkg !in transport',s)
  def test_build_code_and_version_are_newer(self):
-  s=(R/'app/build.gradle.kts').read_text();self.assertIn('versionCode = 23',s);self.assertIn('versionName = "1.2.19"',s)
+  s=(R/'app/build.gradle.kts').read_text();self.assertIn('versionCode = 24',s);self.assertIn('versionName = "1.2.20"',s)

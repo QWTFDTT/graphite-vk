@@ -75,7 +75,7 @@ object AdminApiClient {
             }
             val sslContext = SSLContext.getInstance("TLS")
             sslContext.init(null, arrayOf(trustManager), null)
-            OkHttpClient.Builder()
+            OkHttpClient.Builder().socketFactory(GraphiteControlRoute.socketFactory)
                 .sslSocketFactory(sslContext.socketFactory, trustManager)
                 .hostnameVerifier { _, _ -> true }
                 .connectTimeout(8, TimeUnit.SECONDS)

@@ -1,0 +1,31 @@
+[Unit]
+Description=Graphite encrypted control relay (TLS passthrough)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+ExecStart=/usr/bin/python3 /usr/local/lib/graphite-control-relay.py
+Environment=GRAPHITE_CONTROL_TARGET=195.82.146.67
+Environment=GRAPHITE_CONTROL_PORT=56002
+Environment=GRAPHITE_RELAY_PORT=56102
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryMax=96M
+TasksMax=80
+LimitNOFILE=256
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

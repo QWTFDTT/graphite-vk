@@ -25,13 +25,14 @@ internal object GraphiteTeams {
         check(prefs.edit().putString(profile,secure.encrypt(encoded)).commit()){"Не удалось сохранить ключ VK Teams"}
         encoded
     }
-    suspend fun fetch(context:Context,profile:String,explicit:Boolean):Allocation=withContext(Dispatchers.IO){
+    suspend fun fetch(context:Context,profile:String,explicit:Boolean,groupIndex:Int=0):Allocation=withContext(Dispatchers.IO){
+        require(groupIndex in 0..9)
         require(profile.matches(Regex("[a-f0-9]{64}")))
         val root=File(context.noBackupFilesDir,"graphite-teams").apply{mkdirs();setReadable(false,false);setWritable(false,false);setExecutable(false,false);setReadable(true,true);setWritable(true,true);setExecutable(true,true)}
         val out=File.createTempFile("result-",".json",root)
         val err=File.createTempFile("status-",".txt",root)
         val binary=File(context.applicationInfo.nativeLibraryDir,"libclient.so")
-        val process=ProcessBuilder(binary.absolutePath,"-graphite-teams-helper",File(root,"$profile.enc").absolutePath,if(explicit)"explicit" else "background")
+        val process=ProcessBuilder(binary.absolutePath,"-graphite-teams-helper",File(root,"$profile.enc").absolutePath,if(explicit)"explicit" else "background",groupIndex.toString())
             .directory(context.filesDir).redirectOutput(out).redirectError(err).apply{environment()["LD_LIBRARY_PATH"]=context.applicationInfo.nativeLibraryDir}.start()
         try{
             process.outputStream.bufferedWriter().use{it.write(storageKey(context,profile));it.newLine()}

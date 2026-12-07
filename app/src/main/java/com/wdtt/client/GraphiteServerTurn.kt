@@ -145,17 +145,31 @@ object GraphiteServerTurn {
                 require(savedHost.equals(selected.ip.trim('[',']'),ignoreCase=true)){"Сохранённый ключ относится к другому серверу. Выберите его либо импортируйте офлайн-доступ нужного сервера."}
             }
         }
+        if(explicit){onProgress("Сверка лимитов доступа…");GraphiteGuestLimits.refresh(context)}
         val profile=GraphiteTeamsPolicy.profileKey(peer,password)
+        val selectedId=cfg.activeServerId.value;val selectedRole=cfg.role.value;val selectedSource=cfg.vpnSource.value;val selectedLink=cfg.subscription.value
         val oldHashes=store.vkHashes.first().split(',').map{stripVkUrlStatic(it.trim())}.filter{it.matches(Regex("[A-Za-z0-9_-]{8,1024}"))}.distinct()
         val alias=oldHashes.firstOrNull()?:"graphite_teams_guest_v1"
-        onProgress("VK Teams: гостевой доступ без обращения к IP сервера…")
-        val allocation=GraphiteTeams.fetch(context,profile,explicit)
-        require(GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile&&cfg.transportProvider.value=="teams"){"Профиль изменён. Повторите подключение."}
-        if(oldHashes.isEmpty())store.save(peer,alias,"",cfg.workers.value,"udp",9000,serverAccountWorkers=cfg.workers.value)
+        val desired=cfg.guestChannels.value
+        val allocations=linkedMapOf<String,VkTurnCreds>();var until=Long.MAX_VALUE;var partial=""
+        for(index in 0 until desired){
+            onProgress("VK Teams: гостевой канал ${index+1} из $desired…")
+            try{
+                val allocation=GraphiteTeams.fetch(context,profile,explicit,index)
+                require(GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile&&cfg.transportProvider.value=="teams"){"Профиль изменён. Повторите подключение."}
+                allocations[if(index==0)alias else "graphite_teams_guest_${index+1}_v1"]=allocation.creds
+                until=minOf(until,allocation.expiresAt)
+            }catch(e:CancellationException){throw e}catch(e:Exception){if(allocations.isEmpty())throw e;partial=e.message.orEmpty();break}
+        }
+        require(allocations.isNotEmpty()){"VK Teams не подготовил ни одного канала"}
+        require(cfg.activeServerId.value==selectedId&&cfg.role.value==selectedRole&&cfg.vpnSource.value==selectedSource&&cfg.subscription.value==selectedLink&&cfg.transportProvider.value=="teams"&&GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile){"Профиль изменился во время подготовки. Повторите запуск."}
+        store.save(peer,allocations.keys.joinToString(","),"",cfg.workers.value,"udp",9000,serverAccountWorkers=cfg.workers.value)
+        store.saveVkAuthMode("account");store.saveTurnHosts("")
         guestProfile=profile;localAdminId="";localAdminLink="";localHashes=emptySet()
-        cachedLink=cfg.subscription.value;cached=mapOf(alias to allocation.creds);cachedUntil=allocation.expiresAt
-        cfg.preparedCalls.value=1;cfg.assignedCalls.value=1
-        onProgress("VK Teams: доступ готов, запуск туннеля…")
+        cachedLink=cfg.subscription.value;cached=allocations;cachedUntil=until
+        cfg.preparedCalls.value=allocations.size;cfg.assignedCalls.value=desired
+        if(partial.isNotBlank())cfg.limitSyncStatus.value="Готово ${allocations.size} из $desired каналов. $partial"
+        onProgress("VK Teams: ${allocations.size} × ${cfg.workers.value} = ${allocations.size*cfg.workers.value} потоков, запуск…")
         return true
     }
     suspend fun prepareStart(context:Context,onProgress:(String)->Unit={})=withContext(Dispatchers.IO){
