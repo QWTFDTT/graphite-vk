@@ -17,8 +17,6 @@ import (
 	"github.com/pion/dtls/v3"
 	"github.com/pion/dtls/v3/pkg/crypto/selfsign"
 	"github.com/pion/logging"
-	"github.com/pion/transport/v4/stdnet"
-	"github.com/pion/turn/v5"
 )
 
 const (
@@ -192,88 +190,12 @@ func RunSession(
 	var firstWireWrite uint32
 	var firstWireRead uint32
 
-	target, err := selectTurnTarget(tp, creds.TurnURLs, sessionID)
-	if err != nil {
-		return false, err
-	}
-	turnAddr := target.Addr
-
-	turnConn, turnConnCloser, err := dialTURNConn(ctx, target)
-	if err != nil {
-		return false, err
-	}
-	defer turnConnCloser.Close()
-
-	log.Printf("[СЕССИЯ #%d] TURN %s (%s)", sessionID, strings.ToUpper(target.Transport), turnAddr)
-
-	// RequestedAddressFamily
-	var addrFamily turn.RequestedAddressFamily
-	if peer.IP.To4() != nil {
-		addrFamily = turn.RequestedAddressFamilyIPv4
-	} else {
-		addrFamily = turn.RequestedAddressFamilyIPv6
-	}
-
-	// Pion's default stdnet.NewNet enumerates network interfaces through
-	// NETLINK_ROUTE. Some Huawei/Honor ROMs deny that operation to apps.
-	// The zero-value stdnet.Net provides everything this UDP client uses
-	// without performing the unnecessary interface enumeration.
-	tc, err := turn.NewClient(&turn.ClientConfig{
-		STUNServerAddr:         turnAddr,
-		TURNServerAddr:         turnAddr,
-		Conn:                   turnConn,
-		Net:                    new(stdnet.Net),
-		Username:               creds.User,
-		Password:               creds.Pass,
-		RequestedAddressFamily: addrFamily,
-		LoggerFactory:          &NullLoggerFactory{},
-	})
-	if err != nil {
-		return false, fmt.Errorf("TURN клиент: %w", err)
-	}
-	defer tc.Close()
-
-	if err = tc.Listen(); err != nil {
-		return false, fmt.Errorf("TURN Listen: %w", err)
-	}
-
-	// Глобальный rate-limit на сам момент TURN Allocate (не только на старт
-	// горутины воркера, см. workerDelay в group.go) — не более одной новой
-	// TURN-аллокации за тик по всей группе, независимо от того, сколько
-	// воркеров сейчас готовы её сделать. Без этого стаггеринг старта не
-	// спасает: на нестабильной сети (ретраи/задержки Allocate) несколько
-	// воркеров всё равно накладываются друг на друга и вместе выжигают
-	// VK-квоту (error 486) быстрее, чем должны. Тот же приём использует
-	// free-turn-proxy (internal/proxy/udprelay/loop.go, общий 200ms-тикер).
-	if allocateGate != nil {
-		select {
-		case <-allocateGate:
-		case <-ctx.Done():
-			return false, ctx.Err()
-		}
-	}
-
-	// Allocate does not accept a context. During this phase alone, interrupt
-	// pending STUN transactions/socket I/O on STOP instead of forcing Android
-	// to SIGKILL us and abandon the old allocation. Once allocated, the normal
-	// relay Close path sends TURN Refresh(lifetime=0) before transport teardown.
-	stopAllocate := context.AfterFunc(ctx, func() {
-		tc.Close()
-		_ = turnConnCloser.Close()
-	})
-	relay, err := tc.Allocate()
-	stopAllocate()
-	if err != nil {
-		if isAuthError(err) {
-			handleAuthError(creds.CacheStreamID)
-		}
-		errStr := err.Error()
-		if strings.Contains(errStr, "Quota") || strings.Contains(errStr, "486") {
-			return false, fmt.Errorf("TURN квота: %w", err)
-		}
-		return false, fmt.Errorf("TURN Allocate: %w", err)
-	}
-	defer relay.Close()
+	tc, relay, turnConnCloser, target, err := allocateTURN(ctx,tp,peer,creds,sessionID,allocateGate)
+ if err!=nil{return false,err}
+ defer turnConnCloser.Close()
+ defer tc.Close()
+ defer relay.Close()
+ log.Printf("[СЕССИЯ #%d] TURN %s (%s)",sessionID,strings.ToUpper(target.Transport),target.Addr)
 
 	// Reset error count on successful allocation
 	getStreamCache(creds.CacheStreamID).errorCount.Store(0)
@@ -571,7 +493,7 @@ func RunSession(
 			if !ok {
 				return
 			}
-			// 3с, не sessionReadTimeout (30 мин). Запись пишет в
+			// 3с, не sessionReadT			// 3с, не sessionReadTimeout (30 мин). Запись пишет в
 			// UDP-сокет к TURN relay, а не читает долгоживущее соединение;
 			// 30-минутный дедлайн означал, что зависшая запись (переполненный
 			// сокет-буфер ОС, плохая сеть) держала бы Writer колом полчаса,
@@ -682,49 +604,11 @@ func RunPing(
 ) (int64, error) {
 	startPing := time.Now()
 
-	target, err := selectTurnTarget(tp, creds.TurnURLs, 0)
-	if err != nil {
-		return 0, err
-	}
-	turnAddr := target.Addr
-
-	turnConn, turnConnCloser, err := dialTURNConn(ctx, target)
-	if err != nil {
-		return 0, err
-	}
-	defer turnConnCloser.Close()
-
-	var addrFamily turn.RequestedAddressFamily
-	if peer.IP.To4() != nil {
-		addrFamily = turn.RequestedAddressFamilyIPv4
-	} else {
-		addrFamily = turn.RequestedAddressFamilyIPv6
-	}
-
-	tc, err := turn.NewClient(&turn.ClientConfig{
-		STUNServerAddr:         turnAddr,
-		TURNServerAddr:         turnAddr,
-		Conn:                   turnConn,
-		Net:                    new(stdnet.Net),
-		Username:               creds.User,
-		Password:               creds.Pass,
-		RequestedAddressFamily: addrFamily,
-		LoggerFactory:          &NullLoggerFactory{},
-	})
-	if err != nil {
-		return 0, err
-	}
-	defer tc.Close()
-
-	if err = tc.Listen(); err != nil {
-		return 0, err
-	}
-
-	relay, err := tc.Allocate()
-	if err != nil {
-		return 0, err
-	}
-	defer relay.Close()
+ tc,relay,turnConnCloser,_,err:=allocateTURN(ctx,tp,peer,creds,0,nil)
+ if err!=nil{return 0,err}
+ defer turnConnCloser.Close()
+ defer tc.Close()
+ defer relay.Close()
 
 	pipeA, pipeB := connutil.AsyncPacketPipe()
 	defer pipeA.Close()

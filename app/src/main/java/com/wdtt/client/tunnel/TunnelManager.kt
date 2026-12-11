@@ -95,6 +95,7 @@ object TunnelManager {
     val isConnecting = MutableStateFlow(false)
     /** Epoch ms когда текущий Go-процесс стал running; 0 если не подключён. */
     val connectedSinceMs = MutableStateFlow(0L)
+    val connectedSinceElapsedMs = MutableStateFlow(0L)
     val logs = MutableStateFlow<List<LogEntry>>(emptyList())
     val unreadErrorCount = MutableStateFlow(0)
     /**
@@ -140,7 +141,10 @@ object TunnelManager {
 
     private fun markRunning(value: Boolean) {
         running.value = value
-        connectedSinceMs.value = if (value) System.currentTimeMillis() else 0L
+        if(value){
+            if(connectedSinceMs.value==0L)connectedSinceMs.value=System.currentTimeMillis()
+            if(connectedSinceElapsedMs.value==0L)connectedSinceElapsedMs.value=android.os.SystemClock.elapsedRealtime()
+        }else if(!isReconnecting.value&&!transportRestartInProgress){connectedSinceMs.value=0L;connectedSinceElapsedMs.value=0L}
     }
     
     val cooldownSeconds = MutableStateFlow(0)
@@ -176,7 +180,7 @@ object TunnelManager {
             scope.launch {
                 isConnectionPipelineEnabled = SettingsStore(ctx).connectionPipelineEnabled.first()
                 if (!isConnectionPipelineEnabled) {
-                    hideConnectionPipeline()
+                                hideConnectionPipeline()
                 } else if (isConnecting.value && !running.value) {
                     resetConnectionPipeline()
                 }
@@ -364,7 +368,7 @@ object TunnelManager {
 
         synchronized(startGate) {
             if (!isSwitching && startJob?.isActive == true) {
-                android.util.Log.d("WDTT", "start() ignored after prepare: already in progress")
+                android.util.Log.d("WDTT", "start() ignor                android.util.Log.d("WDTT", "start() ignored after prepare: already in progress")
                 return
             }
             startJob = scope.launch {
@@ -520,7 +524,7 @@ object TunnelManager {
                     )
                 }
 
-                val turnTransport = SettingsStore.normalizeTurnTransport(params.turnTransport)
+                val turnTransport = SettingsStore.TURN_TRANSPORT_AUTO
                 cmd.add("-turn-transport")
                 cmd.add(turnTransport)
                 val turnHosts = params.turnHosts.trim()
@@ -536,7 +540,7 @@ object TunnelManager {
                     false
                 )
 
-                // Проверка соединения через VK: сама, если туннель не
+                // Проверка соединения через VK: сама, если тунн                // Проверка соединения через VK: сама, если туннель не
                 // поднимается, и по кнопке (файл-триггер, Go опрашивает его раз в секунду).
                 val triggerFile = java.io.File(appContext.cacheDir, "diag.trigger")
                 diagTriggerFile = triggerFile
@@ -665,7 +669,7 @@ object TunnelManager {
                         // Недоступные звонки пропущены — Go-клиент получает только
                         // живые ссылки, и потоки считаются по ним.
                         val liveHashes = hashList.filter { stripVkUrlStatic(it.trim()) in credsByHash }
-                        if (liveHashes.isNotEmpty() && liveHashes.size < hashList.size) {
+                        if (GraphiteConfig.get(appContext).activeTransport.value!="teams" && liveHashes.isNotEmpty() && liveHashes.size < hashList.size) {
                             val vkIdx = cmd.indexOf("-vk")
                             if (vkIdx >= 0) cmd[vkIdx + 1] = liveHashes.joinToString(",")
                             val nIdx = cmd.indexOf("-n")
@@ -683,7 +687,7 @@ object TunnelManager {
                         cmd.add("-vk-creds-file")
                         cmd.add(credsFile.absolutePath)
                         stats.value = "Запуск туннеля…"
-                        updateLog("vk_auth_ok", "[VK Auth] TURN OK (${credsByHash.size})", 5, false)
+                        updateLog("vk_auth_ok", "[VK                        updateLog("vk_auth_ok", "[VK Auth] TURN OK (${credsByHash.size})", 5, false)
                         advanceConnectionPipeline(ConnectionStep.VK, ConnectionStep.WRAP)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -867,7 +871,7 @@ object TunnelManager {
                         return@forEachLine
                     }
 
-                    val isError = lineTrim.contains("Ошибка", true) || lineTrim.contains("error", true) || lineTrim.contains("FAIL", true) || lineTrim.contains("timeout", true) || lineTrim.contains("refused", true) || lineTrim.contains("FATAL_AUTH", true)
+                    val isError = lineTrim.contains("Ошибк                    val isError = lineTrim.contains("Ошибка", true) || lineTrim.contains("error", true) || lineTrim.contains("FAIL", true) || lineTrim.contains("timeout", true) || lineTrim.contains("refused", true) || lineTrim.contains("FATAL_AUTH", true)
 
                     // 0. FATAL AUTH — мгновенная остановка (пароль / срок / устройство)
                     if (lineTrim.contains("FATAL_AUTH")) {
@@ -1012,7 +1016,7 @@ object TunnelManager {
                                 wrapAuthTimeoutCount = 0
                                 // Transport workers are not proof that Android VPN is up.
                                 // Finish only after applying a valid config / SOCKS / RAW ready.
-                            }
+                                 }
                         }
 
                         // Парсинг и инкрементальное сохранение трафика для активного профиля
@@ -1136,7 +1140,7 @@ object TunnelManager {
                             val text = lineTrim.substringAfter("[WRAP]").trim()
                             updateLog("wrap_status", "[WRAP] $text", 1, false)
                             markConnectionPipelineCompleted(ConnectionStep.WRAP)
-                            if (connectionPipeline.value.current?.order == ConnectionStep.WRAP.order) {
+                            if (connectionPipeline.value.current?.order == ConnectionStep.WRAP.order) {                            if (connectionPipeline.value.current?.order == ConnectionStep.WRAP.order) {
                                 setConnectionPipelineCurrent(ConnectionStep.TURN)
                             }
                         }
@@ -1253,7 +1257,7 @@ object TunnelManager {
                             val rawParams = currentParams
                             val rawCtx = lastContext?.get()
                             if (ip.isEmpty() || rawCtx == null) {
-                                failConnectionPipeline(ConnectionStep.RAW)
+                                failConnectionPipeline                                failConnectionPipeline(ConnectionStep.RAW)
                                 updateLog("rawtun_conf_error", "[RAW] Некорректный конфиг от сервера или нет контекста", 99, true)
                             } else {
                                 launch(Dispatchers.Main) {
@@ -1369,7 +1373,7 @@ object TunnelManager {
                             if (isError) android.util.Log.w("Go", lineTrim) else android.util.Log.i("Go", lineTrim)
                         }
                         if (isDetailedLogsEnabled || isError) {
-                            updateLog("go_unhandled_${lineTrim.hashCode()}", "[Go] $lineTrim", 3, isError)
+                            updateLog("go_unhand                            updateLog("go_unhandled_${lineTrim.hashCode()}", "[Go] $lineTrim", 3, isError)
                         }
                     }
                 }
@@ -1545,7 +1549,7 @@ object TunnelManager {
                         reconnectAll("зомби-процесс")
                         return@launch
                     }
-                } else {
+                       } else {
                     zeroWorkersSince = 0L
                     // Успешная активность — сбрасываем счётчик попыток рестарта
                     restartAttempts = 0
@@ -1750,7 +1754,7 @@ object TunnelManager {
             } catch (_: Exception) {
             }
             try {
-                proc.waitFor(800, TimeUnit.MILLISECONDS)
+                proc.waitFor(800,                proc.waitFor(800, TimeUnit.MILLISECONDS)
             } catch (_: Exception) {
             }
         }
@@ -1828,7 +1832,7 @@ object TunnelManager {
     }
 
     fun stop(force: Boolean = false, preserveGraphiteFallback:Boolean=false) {
-        if(!preserveGraphiteFallback)GraphiteTransport.cancel()
+        if(!preserveGraphiteFallback){GraphiteTransport.cancel();connectedSinceElapsedMs.value=0L;connectedSinceMs.value=0L}
         if (!force && isConnecting.value && !running.value) {
             val age = System.currentTimeMillis() - connectingStartedAtMs
             if (age in 0 until CONNECT_STOP_GRACE_MS) {
@@ -1956,7 +1960,7 @@ object TunnelManager {
 
     private suspend fun solveSingleAutoWebViewCaptcha(
         redirectUri: String,
-        sessionToken: String
+        sessionToken: Stri        sessionToken: String
     ): String {
         updateLog("captcha_wv_step_1", "[КАПЧА WBV] Авто WebView попытка 10с...", 5, false)
         return CaptchaWebViewManager.solveCaptchaAsync(redirectUri, sessionToken) { step ->
@@ -2148,7 +2152,7 @@ object TunnelManager {
             appendLine("Маскировка: ${p.obfsMode}")
             appendLine("VK auth: ${p.vkAuthMode} (${p.vkAnonPath})")
             appendLine("Captcha: ${p.captchaMode}/${p.captchaSolveMethod}")
-            appendLine("DNS: ${p.goDnsArg}")
+            ap            appendLine("DNS: ${p.goDnsArg}")
             appendLine("Без DTLS: ${p.noDtls}")
             appendLine("TURN-транспорт: ${p.turnTransport}")
             appendLine("Свои TURN-адреса: ${p.turnHosts.ifBlank { "нет" }}")
@@ -2348,7 +2352,7 @@ object TunnelManager {
         // Connect to [2001:…] / :: … no route
         val looksIpv6 = line.contains("::") || (line.contains('[') && line.contains(']') && line.contains(':'))
         return looksIpv6 && (
-            lower.contains("no route") ||
+                   lower.contains("no route") ||
                 lower.contains("failed to handle") ||
                 lower.contains("connect to")
             )

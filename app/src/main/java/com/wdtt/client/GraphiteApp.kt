@@ -148,7 +148,7 @@ private fun GraphiteRoot(store:SettingsStore) {
                     }
                     LogsTab()
                 }
-            }
+                      }
         }
     }
 }
@@ -213,7 +213,14 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     var startJob by remember{mutableStateOf<Job?>(null)}
     var startIssue by rememberSaveable{mutableStateOf<String?>(null)}
     var startPhase by remember{mutableStateOf("Подготовка подключения…")}
-    val turnTransport by store.turnTransport.collectAsStateWithLifecycle("tcp")
+    val connectedAt by TunnelManager.connectedSinceElapsedMs.collectAsStateWithLifecycle()
+    var elapsed by remember{mutableLongStateOf(0L)}
+    LaunchedEffect(connectedAt,running){
+        if(connectedAt==0L){elapsed=0L;return@LaunchedEffect}
+        while(isActive){elapsed=android.os.SystemClock.elapsedRealtime()-connectedAt;delay(1000)}
+    }
+    val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val profilePassword by store.connectionPassword.collectAsStateWithLifecycle("")
     var loginBusy by remember{mutableStateOf(false)}
     var loggedIn by remember{mutableStateOf(VkAuthWebViewManager.hasVkSessionCookie())}
     var callBusy by remember{mutableStateOf(false)}
@@ -222,6 +229,15 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     val preparedCalls by cfg.preparedCalls.collectAsStateWithLifecycle()
     val assignedCalls by cfg.assignedCalls.collectAsStateWithLifecycle()
     val role by cfg.role.collectAsStateWithLifecycle()
+    val activeProvider by cfg.activeTransport.collectAsStateWithLifecycle()
+    val providerPolicy by cfg.transportProvider.collectAsStateWithLifecycle()
+    val standbyStatus by GraphiteStandby.status.collectAsStateWithLifecycle()
+    LaunchedEffect(peer,profilePassword,providerPolicy){
+        while(isActive){
+            if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)&&providerPolicy!="calls")GraphiteStandby.request(ctx)
+            delay(30000)
+        }
+    }
     val vpnSource by cfg.vpnSource.collectAsStateWithLifecycle()
     val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"VPN включён";busy->"Подготовка";else->"VPN выключен"}
     val stateColor=if(running)Color(0xFF9DE6C1) else if(connecting||reconnecting)Color(0xFFFFD38A) else Color(0xFFC6CBD3)
@@ -238,7 +254,8 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                 Text(status,style=MaterialTheme.typography.headlineMedium,fontSize=22.sp,lineHeight=26.sp,color=stateColor,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
             Box(Modifier.fillMaxWidth().height(38.dp),contentAlignment=Alignment.Center){
-                Text(if(busy)startPhase else "",fontSize=14.sp,lineHeight=18.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(busy)Text(startPhase,fontSize=14.sp,lineHeight=18.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                else Text(GraphiteFastPolicy.clock(if(running||reconnecting)elapsed else 0L),fontSize=28.sp,fontWeight=FontWeight.Medium,fontFamily=androidx.compose.ui.text.font.FontFamily.Monospace,color=if(running)Color(0xFF9DE6C1)else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(if(peer.isBlank())"Добавьте подписку или свой сервер" else peer,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
@@ -246,7 +263,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
             .background(Brush.radialGradient(listOf(Color.White.copy(alpha=if(running).09f else .035f),Color.Transparent)),CircleShape)) {
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(if(running)Color(0xFF64D7A2)else Color(0xFF30333B),radius=size.minDimension*.49f,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                drawCircle(Brush.linearGradient(listOf(Color(0xFF363A43),Color(0xFFDADEE5),Color(0xFF363A43)),start=Offset(size.width*shine,0f),end=Offset(size.width,size.height)),radius=size.minDimension*.42f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                drawCircle(Brush.linearGradient(listOf(Color(0xFF363A43),Color(0xFFDADEE5),Color(0xFF363A43)),start=Offset(size.width*shi                drawCircle(Brush.linearGradient(listOf(Color(0xFF363A43),Color(0xFFDADEE5),Color(0xFF363A43)),start=Offset(size.width*shine,0f),end=Offset(size.width,size.height)),radius=size.minDimension*.42f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
             }
             Box(Modifier.size(powerSize*.72f).clip(CircleShape).background(Brush.linearGradient(if(running)listOf(Color(0xFF5D8D79),Color(0xFF254A3A),Color(0xFF142B22))else listOf(Color(0xFF464B55),Color(0xFF25282F),Color(0xFF14161B))))
                 .border(1.dp,Color(0xFF555B65),CircleShape).clickable(role=Role.Button) {
@@ -291,15 +308,15 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
         }
         if(showDetails){
             Row(Modifier.fillMaxWidth().height(64.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                listOf("Транспорт" to "VK TURN","Потоки" to if(running)workers.toString() else "—").forEach{(label,value)->
+                listOf("Транспорт" to if(activeProvider=="teams")"TARVIS" else "VK TURN","Потоки" to if(running)workers.toString() else "—").forEach{(label,value)->
                     Surface(Modifier.weight(1f).fillMaxHeight(),shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface){
                         Column(Modifier.padding(horizontal=14.dp,vertical=8.dp)){Text(label,fontSize=12.sp,maxLines=1);Text(value,fontSize=20.sp,fontWeight=FontWeight.Bold,maxLines=1)}
                     }
                 }
             }
-            Row(Modifier.height(44.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(if(cfg.transportProvider.value=="teams")"VK Teams" else "VK TURN",fontSize=12.sp)
-                listOf("udp","tcp").forEach{value->FilterChip(enabled=!running&&!connecting&&!busy,selected=turnTransport==value,onClick={scope.launch{store.saveTurnTransport(value)}},label={Text(value.uppercase())})}
+            Column(Modifier.height(48.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                Text("UDP / TCP · автоматический подбор",fontSize=12.sp,color=Color(0xFF9DE6C1))
+                Text(standbyStatus,fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
         }
         val issue=startIssue?:error
@@ -343,7 +360,7 @@ private fun RoutingPage(store:SettingsStore) {
     var saving by remember{mutableStateOf(false)};var loadError by remember{mutableStateOf<String?>(null)}
     var apps by remember{mutableStateOf<List<GraphiteAppItem>>(emptyList())};var loading by remember{mutableStateOf(true)}
     val enabled=!saving&&!loading&&!connecting&&!reconnecting
-    fun change(action:suspend()->Unit){scope.launch{saving=true;loadError=null;try{routingMutex.withLock{action()};pending=running}catch(e:CancellationException){throw e}catch(e:Exception){loadError=e.message?:"Не удалось сохранить маршрут"}finally{saving=false}}}
+    fun change(action:suspend()->Unit){scope.launch{saving=true;loadError=null;try{routingMutex.withLock{action()};pending=running}catch(e:CancellationException){throw e}catch(e:Exception){loadError=e.message?:"Не удалось сохранить маршрут"}finally{saving=false}}}    fun change(action:suspend()->Unit){scope.launch{saving=true;loadError=null;try{routingMutex.withLock{action()};pending=running}catch(e:CancellationException){throw e}catch(e:Exception){loadError=e.message?:"Не удалось сохранить маршрут"}finally{saving=false}}}
     LaunchedEffect(Unit){
         try{store.migrateAutomaticAppRouting();apps=withContext(Dispatchers.IO){ctx.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
             .filter{it.packageName!=ctx.packageName}.mapNotNull{a->runCatching{GraphiteAppItem(a.loadLabel(ctx.packageManager).toString(),a.packageName,a.loadIcon(ctx.packageManager).toBitmap(96,96).asImageBitmap(),a.flags and ApplicationInfo.FLAG_SYSTEM!=0)}.getOrNull()}.sortedBy{it.name.lowercase()}}}
@@ -411,9 +428,9 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
                     Spacer(Modifier.width(8.dp));Text(label,Modifier.weight(1f))
                 }
             }
-            Text("По умолчанию — обычные звонки. При сетевой ошибке подготовки или отсутствии готовых потоков — один переход на TARVIS. Ошибки сертификата, отмена и запрет доступа не обходятся. Следующее ручное подключение снова начинает со звонков.",style=MaterialTheme.typography.bodySmall)
+            Text("По умолчанию — обычные звонки, заранее подготовленный личный TARVIS — резерв. Первый канал запускается без ожидания остальных. UDP/TCP подбирается автоматически. При сетевой ошибке подготовки или отсутствии готовых потоков — один переход на TARVIS. Ошибки сертификата, отмена и запрет доступа не обходятся. Следующее ручное подключение снова начинает со звонков.",style=MaterialTheme.typography.bodySmall)
             val transportStatus by cfg.transportStatus.collectAsStateWithLifecycle()
-            Text(transportStatus,style=MaterialTheme.typography.bodySmall)
+                     Text(transportStatus,style=MaterialTheme.typography.bodySmall)
             Text("Лимит: $guestChannels каналов × $allowedWorkers потоков = ${guestChannels*allowedWorkers}. Меняется администратором в карточке доступа.",style=MaterialTheme.typography.bodyMedium)
             Text(limitSync,style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!running&&!connecting&&!syncingLimits,onClick={syncingLimits=true;scope.launch{try{GraphiteGuestLimits.refresh(ctx)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){Toast.makeText(ctx,e.message?:"Не удалось обновить лимиты",Toast.LENGTH_LONG).show()}finally{syncingLimits=false}}}){Text(if(syncingLimits)"Проверка…" else "Обновить лимиты из админки")}

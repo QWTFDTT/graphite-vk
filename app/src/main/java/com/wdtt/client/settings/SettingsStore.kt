@@ -132,7 +132,7 @@ class SettingsStore(context: Context) {
 
         // ═══ Captcha Solve Mode ═══
         private val CAPTCHA_MODE = stringPreferencesKey("captcha_mode") // "auto", "wv", or "rjs"
-        private val CAPTCHA_SOLVE_METHOD = stringPreferencesKey("captcha_solve_method") // "manual" or "auto"
+        private val CAPT        private val CAPTCHA_SOLVE_METHOD = stringPreferencesKey("captcha_solve_method") // "manual" or "auto"
         private val CAPTCHA_WBV_SOLVE_METHOD = stringPreferencesKey("captcha_wbv_solve_method") // "manual" or "auto"
 
         private val VK_AUTH_MODE = stringPreferencesKey("vk_auth_mode") // "account" or "anonymous"
@@ -220,11 +220,13 @@ class SettingsStore(context: Context) {
             return if (path.equals("legacy", ignoreCase = true)) "legacy" else "vkcalls"
         }
 
+        const val TURN_TRANSPORT_AUTO = "auto"
         const val TURN_TRANSPORT_UDP = "udp"
         const val TURN_TRANSPORT_TCP = "tcp"
         /** "tls" из прошлой сборки становится TCP: VK не поддерживает TURN по TLS. */
         fun normalizeTurnTransport(transport: String?): String {
             return when {
+                transport.equals(TURN_TRANSPORT_AUTO, ignoreCase = true) -> TURN_TRANSPORT_AUTO
                 transport.equals(TURN_TRANSPORT_TCP, ignoreCase = true) -> TURN_TRANSPORT_TCP
                 transport.equals("tls", ignoreCase = true) -> TURN_TRANSPORT_TCP
                 else -> TURN_TRANSPORT_UDP
@@ -265,7 +267,7 @@ class SettingsStore(context: Context) {
             }
         }
 
-        fun isDohGoDnsPreset(preset: String?): Boolean {
+        fun isDohGoDnsPres        fun isDohGoDnsPreset(preset: String?): Boolean {
             return normalizeGoDnsPreset(preset).startsWith("doh")
         }
 
@@ -432,7 +434,7 @@ class SettingsStore(context: Context) {
     
     val excludedApps: Flow<String> = dataStore.data.map { it[EXCLUDED_APPS] ?: "" }
     
-    val detailedLogs: Flow<Boolean> = dataStore.data.map { it[DETAILED_LOGS] ?: false }
+    val detailedLogs: Flow<Boolean> = d    val detailedLogs: Flow<Boolean> = dataStore.data.map { it[DETAILED_LOGS] ?: false }
     
     // ═══ Пароли и Управление ═══
     val connectionPassword: Flow<String> = dataStore.data.map {
@@ -602,7 +604,7 @@ class SettingsStore(context: Context) {
             prefs[UPDATE_LATEST_VERSION] = latestVersion
             prefs[UPDATE_LAST_ERROR] = error
         }
-    }
+        }
 
     suspend fun saveUpdateCheckIntervalHours(hours: Int) {
         dataStore.edit { prefs ->
@@ -836,7 +838,7 @@ class SettingsStore(context: Context) {
     }
 
     suspend fun saveInterfaceRole(role: String) {
-        val normalized = if (role.equals("user", ignoreCase = true)) "user" else "admin"
+        val normalized = if (role.equals("user", ignoreCase = true)) "user" else "admin"        val normalized = if (role.equals("user", ignoreCase = true)) "user" else "admin"
         dataStore.edit { prefs ->
             prefs[INTERFACE_ROLE] = normalized
         }
@@ -1013,7 +1015,7 @@ class SettingsStore(context: Context) {
         val encrypted = prefs[encryptedKey]
         val fromSecure = secureStore.decrypt(encrypted)
         if (!fromSecure.isNullOrEmpty()) return fromSecure
-        // Если encrypted-ключ ещё хранит legacy plaintext (без v1:)
+           // Если encrypted-ключ ещё хранит legacy plaintext (без v1:)
         if (!encrypted.isNullOrBlank() && !encrypted.startsWith("v1:")) {
             return encrypted
         }

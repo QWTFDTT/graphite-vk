@@ -23,6 +23,8 @@ object GraphiteServerTurn {
     private val mutex=Mutex()
     private data class Allocation(val creds:Map<String,VkTurnCreds>,val expires:Long,val calls:Int,val workers:Int,val requested:Int)
     private var guestProfile=""
+    private var guestAliases=emptyList<String>()
+    private val guestAllocations=mutableMapOf<String,GraphiteTeams.Allocation>()
     private var localAdminId=""
     private var localAdminLink=""
     private var localHashes=emptySet<String>()
@@ -113,7 +115,7 @@ object GraphiteServerTurn {
     }
     private suspend fun prepareLocalAdminLocked(context:Context,server:ManagedServer,onProgress:(String)->Unit,allowInteractive:Boolean){
         val cfg=GraphiteConfig.get(context);val store=SettingsStore(context)
-        val link=cfg.subscription.value;val uri=Uri.parse(link)
+        val link=cfg.subscr        val link=cfg.subscription.value;val uri=Uri.parse(link)
         val pin=Uri.parse("https://local.invalid/?"+uri.encodedFragment.orEmpty()).getQueryParameter("pin").orEmpty()
         val peer=Uri.parse("https://"+store.peer.first())
         val hashes=store.vkHashes.first().split(',').map{stripVkUrlStatic(it.trim())}.filter{it.matches(Regex("[A-Za-z0-9_-]{16,1024}"))}.distinct()
@@ -152,27 +154,20 @@ object GraphiteServerTurn {
         if(explicit){onProgress("Сверка лимитов доступа…");GraphiteGuestLimits.refresh(context)}
         val profile=GraphiteTeamsPolicy.profileKey(peer,password)
         val selectedId=cfg.activeServerId.value;val selectedRole=cfg.role.value;val selectedSource=cfg.vpnSource.value;val selectedLink=cfg.subscription.value
-        val oldHashes=store.vkHashes.first().split(',').map{stripVkUrlStatic(it.trim())}.filter{it.matches(Regex("[A-Za-z0-9_-]{8,1024}"))}.distinct()
-        val alias=oldHashes.firstOrNull()?:"graphite_teams_guest_v1"
         val desired=cfg.guestChannels.value
-        val allocations=linkedMapOf<String,VkTurnCreds>();var until=Long.MAX_VALUE;var partial=""
-        for(index in 0 until desired){
-            onProgress("VK Teams: гостевой канал ${index+1} из $desired…")
-            try{
-                val allocation=GraphiteTeams.fetch(context,profile,explicit,index)
-                require(GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile&&cfg.activeTransport.value=="teams"){"Профиль изменён. Повторите подключение."}
-                allocations[if(index==0)alias else "graphite_teams_guest_${index+1}_v1"]=allocation.creds
-                until=minOf(until,allocation.expiresAt)
-            }catch(e:CancellationException){throw e}catch(e:Exception){if(allocations.isEmpty())throw e;partial=e.message.orEmpty();break}
-        }
-        require(allocations.isNotEmpty()){"VK Teams не подготовил ни одного канала"}
+        val aliases=GraphiteFastPolicy.guestAliases(desired)
+        onProgress("VK Teams: первый канал — быстрый запуск…")
+        val first=GraphiteStandby.take(profile)?:GraphiteTeams.fetch(context,profile,explicit,0)
+        require(GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile&&cfg.activeTransport.value=="teams"){"Профиль изменён. Повторите подключение."}
+        val allocations=linkedMapOf(aliases.first() to first.creds)
+        val until=first.expiresAt
         require(cfg.activeServerId.value==selectedId&&cfg.role.value==selectedRole&&cfg.vpnSource.value==selectedSource&&cfg.subscription.value==selectedLink&&cfg.activeTransport.value=="teams"&&GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile){"Профиль изменился во время подготовки. Повторите запуск."}
-        store.save(peer,allocations.keys.joinToString(","),"",cfg.workers.value,"udp",9000,serverAccountWorkers=cfg.workers.value)
+        store.save(peer,aliases.joinToString(","),"",cfg.workers.value,"udp",9000,serverAccountWorkers=cfg.workers.value)
         store.saveVkAuthMode("account");store.saveTurnHosts("")
-        guestProfile=profile;localAdminId="";localAdminLink="";localHashes=emptySet()
+        guestProfile=profile;guestAliases=aliases;guestAllocations.clear();guestAllocations[aliases.first()]=first;localAdminId="";localAdminLink="";localHashes=emptySet()
         cachedLink=cfg.subscription.value;cached=allocations;cachedUntil=until
         cfg.preparedCalls.value=allocations.size;cfg.assignedCalls.value=desired
-        if(partial.isNotBlank())cfg.limitSyncStatus.value="Готово ${allocations.size} из $desired каналов. $partial"
+        cfg.limitSyncStatus.value="Первый канал готов; остальные ${desired-1} добавляются после запуска. Лимит: $desired × ${cfg.workers.value}."
         onProgress("VK Teams: ${allocations.size} × ${cfg.workers.value} = ${allocations.size*cfg.workers.value} потоков, запуск…")
         return true
     }
@@ -203,13 +198,22 @@ object GraphiteServerTurn {
             if(activeCfg.activeTransport.value=="teams"){
                 val store=SettingsStore(context)
                 val profile=GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())
-                if(guestProfile!=profile||cached.isEmpty()||System.currentTimeMillis()+15000>=cachedUntil||force){
+                if(guestProfile!=profile||cached.isEmpty()){
                     require(prepareGuestLocked(context,{},explicit=false)){"Нужен сохранённый профиль с личным ключом доступа"}
                 }
-                return@withLock cached.filterKeys{it in hashes}.also{require(it.isNotEmpty()){"Профиль изменился. Повторите запуск."}}
+                require(hashes.isNotEmpty()&&hashes.all{it in guestAliases}){"Профиль каналов изменился. Повторите запуск."}
+                // Initial multi-hash preflight returns the ready group only, without trimming the native plan.
+                if(hashes.size>1)return@withLock cached.filterKeys{it in hashes}
+                val alias=hashes.single();val index=guestAliases.indexOf(alias)
+                val saved=guestAllocations[alias]
+                val allocation=if(!force&&saved!=null&&saved.expiresAt>System.currentTimeMillis()+15000)saved else GraphiteTeams.fetch(context,profile,false,index)
+                require(activeCfg.activeTransport.value=="teams"&&GraphiteTeamsPolicy.profileKey(store.peer.first(),store.connectionPassword.first())==profile){"Профиль изменился"}
+                guestAllocations[alias]=allocation;cached=cached+(alias to allocation.creds)
+                activeCfg.preparedCalls.value=guestAllocations.size
+                return@withLock mapOf(alias to allocation.creds)
             }
             val link=activeCfg.subscription.value
-            if(!force&&cachedLink==link&&System.currentTimeMillis()+15000<cachedUntil){
+            if(!force&&cachedLink==link&&System.currentTimeMillis()+            if(!force&&cachedLink==link&&System.currentTimeMillis()+15000<cachedUntil){
                 val found=cached.filterKeys{it in hashes}
                 if(found.size==hashes.distinct().size)return@withLock found
             }
@@ -323,6 +327,6 @@ object GraphiteAdminVpn {
                 if(e.message.orEmpty().contains("подтвердить вход VK",ignoreCase=true)||e.message.orEmpty().contains("VK_ADMIN_LOGIN_REQUIRED")||e.message.orEmpty().contains("VK_REAUTH_REQUIRED"))throw GraphiteCallUnavailable("Вход VK на сервере недоступен")
                 throw e
             }
-        } else GraphiteBootstrapPolicy.networkFallback(primary={primary()},reserve={GraphiteServerTurn.prepareLocalAdmin(context,server,onProgress)})
+        } else GraphiteBootstrapPolicy.networkFallback(primary={primary()},reserve={GraphiteServerTurn.prepareLocalAdmin(contex        } else GraphiteBootstrapPolicy.networkFallback(primary={primary()},reserve={GraphiteServerTurn.prepareLocalAdmin(context,server,onProgress)})
     }
 }

@@ -191,26 +191,20 @@ func requestAccountTurnCreds(ctx context.Context, link string, streamID int) (st
 		return u, p, urls, nil
 	}
 
-	drainTurnCredsResult()
-	fmt.Printf("VK_AUTH_REQUIRED|%s\n", link)
-	log.Printf("[STREAM %d] [VK Auth] Waiting for account TURN creds (link=%s...)", streamID, shortLink(link))
+ fmt.Printf("VK_AUTH_REQUIRED|%s\n",link)
+ waitCtx,cancel:=context.WithTimeout(ctx,100*time.Second);defer cancel()
+ ticker:=time.NewTicker(50*time.Millisecond);defer ticker.Stop()
+ for {
+  if u,p,urls,ok:=getInjectedTurnCreds(link);ok{return u,p,urls,nil}
+  select {
+  case payload:=<-TurnCredsResultChan:
+   if payload.User==""{return "","",nil,fmt.Errorf("VK account auth cancelled")}
+   // Notification only. The stdin handler already stored credentials under their own hash.
+  case <-ticker.C:
+  case <-waitCtx.Done():return "","",nil,fmt.Errorf("VK account auth timeout: %w",waitCtx.Err())
+  }
+ }
 
-	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-
-	select {
-	case payload := <-TurnCredsResultChan:
-		if payload.User == "" {
-			return "", "", nil, fmt.Errorf("VK account auth cancelled")
-		}
-		injectTurnCreds(link, payload.User, payload.Pass, payload.URLs)
-		if u, p, urls, ok := getInjectedTurnCreds(link); ok {
-			return u, p, urls, nil
-		}
-		return payload.User, payload.Pass, turnURLsToAddresses(payload.URLs), nil
-	case <-waitCtx.Done():
-		return "", "", nil, fmt.Errorf("VK account auth timeout: %w", waitCtx.Err())
-	}
 }
 
 func shortLink(link string) string {

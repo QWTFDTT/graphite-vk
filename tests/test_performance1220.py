@@ -4,9 +4,9 @@ class Performance1220(unittest.TestCase):
  def test_separate_native_guest_groups(self):
   s=(R/'go_client/graphite_teams_helper.go').read_text();self.assertIn('p.fetch(ctx, group)',s);self.assertIn('group > 9',s)
  def test_actual_number_of_credential_groups(self):
-  s=(J/'GraphiteServerTurn.kt').read_text();self.assertIn('0 until desired',s);self.assertIn('GraphiteTeams.fetch(context,profile,explicit,index)',s);self.assertIn('cached=allocations',s)
+  s=(J/'GraphiteServerTurn.kt').read_text();self.assertIn('GraphiteFastPolicy.guestAliases(desired)',s);self.assertIn('GraphiteTeams.fetch(context,profile,false,index)',s);self.assertIn('cached=allocations',s)
  def test_old_guest_kept_when_extra_group_fails(self):
-  s=(J/'GraphiteServerTurn.kt').read_text();self.assertIn('if(allocations.isEmpty())throw e',s);self.assertIn('cfg.preparedCalls.value=allocations.size',s)
+  s=(J/'GraphiteServerTurn.kt').read_text();self.assertIn('guestAllocations[alias]=allocation',s);self.assertIn('cfg.preparedCalls.value=allocations.size',s)
  def test_new_profile_race_is_rejected(self):
   self.assertIn('cfg.activeServerId.value==selectedId',(J/'GraphiteServerTurn.kt').read_text())
  def test_limits_sync_before_new_groups(self):
