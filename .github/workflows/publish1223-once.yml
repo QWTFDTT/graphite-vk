@@ -1,0 +1,23 @@
+name: Publish verified Graphite 1.2.23
+on:
+  push:
+    branches: [publish/verified-1.2.23]
+    paths: ['.github/workflows/publish1223-once.yml', 'tooling/publish1223-once.py', 'tooling/release1223.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-verified-1.2.23
+  cancel-in-progress: false
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify signatures, source, hashes and publish latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tooling/publish1223-once.py

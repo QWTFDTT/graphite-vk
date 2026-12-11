@@ -1,0 +1,57 @@
+{
+  "version": "1.2.23",
+  "versionCode": 27,
+  "package": "net.graphite.vk",
+  "base_commit": "739fe374ba688999d221e33d3d6eab1fb004ad41",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "artifacts": [
+    {
+      "name": "Graphite-1.2.23-arm64-v8a.apk",
+      "bytes": 29618499,
+      "sha256": "55652e8886a08ae38238d1d262e7d273dc39b9874a4da515dddb50f9b5431b23"
+    },
+    {
+      "name": "Graphite-1.2.23-arm32-armeabi-v7a.apk",
+      "bytes": 30181112,
+      "sha256": "a8ea433363c82c9b6baa518feb24204d4192db7f8642a5750d9d2fbf6b4b872e"
+    },
+    {
+      "name": "Graphite-1.2.23-x86_64.apk",
+      "bytes": 30330987,
+      "sha256": "741a08a5b36d40fcf0905ddf0cefe986524dff88775b3081c7f3ec4173500849"
+    },
+    {
+      "name": "Graphite-1.2.23-universal.apk",
+      "bytes": 46188877,
+      "sha256": "f9ff00546a709c534ca3d990f68d580eb2fd2bae6c694a2f8aa41edfe4ad8dd6"
+    }
+  ],
+  "jvm_tests": 216,
+  "jvm_failures": 0,
+  "python_tests": 192,
+  "go_race_tests_passed": true,
+  "server_race_tests_passed": true,
+  "server": {
+    "revision": "1.2.8",
+    "sha256": {
+      "server": "d8fd69b412787682f9c800e1cf5edd21837c2f84beac800103ef987e8a6ef28f",
+      "server-arm64": "b009ee24411821a79464eb35074480059cd2203460dda65eff91c88baaa4e78f"
+    }
+  },
+  "device_validation": "not_performed",
+  "ui_visual_validation": "not_performed",
+  "production_vpn_restarted": false,
+  "changes": [
+    "one-time durable battery prompt",
+    "manual battery settings",
+    "OS ABI-aware updates",
+    "explicit ARM32 artifact",
+    "device ABI displayed"
+  ],
+  "android_min_sdk": 28,
+  "arm32_asset": "Graphite-1.2.23-arm32-armeabi-v7a.apk",
+  "battery_prompt": "once-per-install-durable",
+  "runtime_source_commit": "3fb7485c37e38d2058c63023a2ebae8785082f83",
+  "github_ci_passed": true,
+  "github_ci_run": "https://github.com/QWTFDTT/graphite-vk/actions/runs/48877019418"
+}
