@@ -293,10 +293,9 @@ private fun pickApkAssetUrl(assets: JSONArray): String? {
         if (!name.endsWith(".apk", ignoreCase = true) || url.isBlank()) continue
         apks += ApkAsset(name, url)
     }
-    if (apks.isEmpty()) return null
-    return apks.firstOrNull { it.name.contains("universal", ignoreCase = true) }?.url
-        ?: apks.firstOrNull { it.name.contains("arm64", ignoreCase = true) }?.url
-        ?: apks.first().url
+    val selectedName = GraphiteCompatibilityPolicy.apkName(apks.map { it.name }, android.os.Build.SUPPORTED_ABIS.toList())
+        ?: return null
+    return apks.firstOrNull { it.name == selectedName }?.url
 }
 
 private fun JSONObject.toAppReleaseInfo(): AppReleaseInfo? {

@@ -261,16 +261,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun checkAndRequestBattery() {
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
-        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-            try {
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:$packageName")
-                }
-                batteryLauncher.launch(intent)
-            } catch (_: Exception) {
-                // Не удалось показать диалог — пропускаем.
-            }
+        if (!GraphiteBatterySettings.claimAutomaticPrompt(this)) return
+        try {
+            batteryLauncher.launch(GraphiteBatterySettings.requestIntent(this))
+        } catch (_: Exception) {
+            // No repeated automatic attempts; manual settings remain available.
+        }
+    }
+
+    fun openBatterySettings() {
+        try {
+            batteryLauncher.launch(GraphiteBatterySettings.detailsIntent(this))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Не удалось открыть настройки питания Android", Toast.LENGTH_LONG).show()
         }
     }
 }

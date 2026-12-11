@@ -443,6 +443,9 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
             }
             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             SettingAction("Диагностика",Icons.Outlined.Terminal,onLogs)
+            SettingAction("Питание приложения",Icons.Outlined.Settings){MainActivity.currentActivity?.openBatterySettings()}
+            Text("Запрос исключения из энергосбережения показывается один раз. Если Android позже вернёт ограничения, изменить их можно вручную. Приложение не может закрепить системную настройку за Android.",style=MaterialTheme.typography.bodySmall)
+            Text("Android 9+ · архитектура: "+android.os.Build.SUPPORTED_ABIS.joinToString(", "),style=MaterialTheme.typography.bodySmall)
         }
         if(mode=="admin")GraphitePanel {
             Text("Профиль VPN",style=MaterialTheme.typography.titleMedium)
