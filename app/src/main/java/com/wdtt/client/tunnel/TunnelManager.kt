@@ -95,6 +95,7 @@ object TunnelManager {
     val isConnecting = MutableStateFlow(false)
     /** Epoch ms когда текущий Go-процесс стал running; 0 если не подключён. */
     val connectedSinceMs = MutableStateFlow(0L)
+    val connectedSinceElapsedMs = MutableStateFlow(0L)
     val logs = MutableStateFlow<List<LogEntry>>(emptyList())
     val unreadErrorCount = MutableStateFlow(0)
     /**
@@ -140,7 +141,10 @@ object TunnelManager {
 
     private fun markRunning(value: Boolean) {
         running.value = value
-        connectedSinceMs.value = if (value) System.currentTimeMillis() else 0L
+        if(value){
+            if(connectedSinceMs.value==0L)connectedSinceMs.value=System.currentTimeMillis()
+            if(connectedSinceElapsedMs.value==0L)connectedSinceElapsedMs.value=android.os.SystemClock.elapsedRealtime()
+        }else if(!isReconnecting.value&&!transportRestartInProgress){connectedSinceMs.value=0L;connectedSinceElapsedMs.value=0L}
     }
     
     val cooldownSeconds = MutableStateFlow(0)
@@ -520,7 +524,7 @@ object TunnelManager {
                     )
                 }
 
-                val turnTransport = SettingsStore.normalizeTurnTransport(params.turnTransport)
+                val turnTransport = SettingsStore.TURN_TRANSPORT_AUTO
                 cmd.add("-turn-transport")
                 cmd.add(turnTransport)
                 val turnHosts = params.turnHosts.trim()
@@ -665,7 +669,7 @@ object TunnelManager {
                         // Недоступные звонки пропущены — Go-клиент получает только
                         // живые ссылки, и потоки считаются по ним.
                         val liveHashes = hashList.filter { stripVkUrlStatic(it.trim()) in credsByHash }
-                        if (liveHashes.isNotEmpty() && liveHashes.size < hashList.size) {
+                        if (GraphiteConfig.get(appContext).activeTransport.value!="teams" && liveHashes.isNotEmpty() && liveHashes.size < hashList.size) {
                             val vkIdx = cmd.indexOf("-vk")
                             if (vkIdx >= 0) cmd[vkIdx + 1] = liveHashes.joinToString(",")
                             val nIdx = cmd.indexOf("-n")
@@ -1828,7 +1832,7 @@ object TunnelManager {
     }
 
     fun stop(force: Boolean = false, preserveGraphiteFallback:Boolean=false) {
-        if(!preserveGraphiteFallback)GraphiteTransport.cancel()
+        if(!preserveGraphiteFallback){GraphiteTransport.cancel();connectedSinceElapsedMs.value=0L;connectedSinceMs.value=0L}
         if (!force && isConnecting.value && !running.value) {
             val age = System.currentTimeMillis() - connectingStartedAtMs
             if (age in 0 until CONNECT_STOP_GRACE_MS) {

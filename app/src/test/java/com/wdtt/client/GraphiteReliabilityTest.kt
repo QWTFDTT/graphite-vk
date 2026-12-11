@@ -14,7 +14,7 @@ class GraphiteReliabilityTest {
  @Test fun certificateFailureNeverAllowsReserve(){assertFalse(GraphiteTransportPolicy.reserveAllowed(javax.net.ssl.SSLHandshakeException("bad pin")))}
  @Test fun cancelledStartNeverAllowsReserve(){assertFalse(GraphiteTransportPolicy.reserveAllowed(CancellationException("stop")))}
  @Test fun invalidAccessNeverAllowsReserve(){assertFalse(GraphiteTransportPolicy.reserveAllowed(IllegalArgumentException("access revoked")))}
- @Test fun reservesOnlyAfterZeroWorkersDeadline(){assertFalse(GraphiteTransportPolicy.shouldReserve("auto","calls",0,true,24999,false));assertTrue(GraphiteTransportPolicy.shouldReserve("auto","calls",0,true,25000,false))}
+ @Test fun reservesOnlyAfterZeroWorkersDeadline(){assertFalse(GraphiteTransportPolicy.shouldReserve("auto","calls",0,true,11999,false));assertTrue(GraphiteTransportPolicy.shouldReserve("auto","calls",0,true,12000,false))}
  @Test fun noSwitchForPartialCapacityOrOffline(){assertFalse(GraphiteTransportPolicy.shouldReserve("auto","calls",1,true,99999,false));assertFalse(GraphiteTransportPolicy.shouldReserve("auto","calls",0,false,99999,false))}
  @Test fun noLoopOrAuthBypass(){assertFalse(GraphiteTransportPolicy.shouldReserve("auto","teams",0,true,99999,false));assertFalse(GraphiteTransportPolicy.shouldReserve("calls","calls",0,true,99999,false));assertFalse(GraphiteTransportPolicy.shouldReserve("auto","calls",0,true,99999,true))}
 }

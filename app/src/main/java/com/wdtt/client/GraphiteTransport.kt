@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal class GraphiteCallUnavailable(message:String):java.io.IOException(message)
 internal object GraphiteTransportPolicy {
- fun shouldReserve(policy:String,active:String,workers:Int,online:Boolean,zeroMs:Long,fatal:Boolean)=policy=="auto"&&active=="calls"&&workers<=0&&online&&zeroMs>=25000&&!fatal
+ fun shouldReserve(policy:String,active:String,workers:Int,online:Boolean,zeroMs:Long,fatal:Boolean)=policy=="auto"&&active=="calls"&&workers<=0&&online&&zeroMs>=12000&&!fatal
  fun reserveAllowed(e:Throwable):Boolean {
   val chain=generateSequence(e as Throwable?){it.cause}.take(16).toList()
   return chain.none{it is javax.net.ssl.SSLException||it is CancellationException}&&chain.any{it is java.io.IOException}
@@ -45,7 +45,7 @@ internal object GraphiteTransport {
    reserve(context,progress);return@withLock
   }
   try{
-   val prepared=withTimeoutOrNull(if(c.transportProvider.value=="auto")25000L else 150000L){
+   val prepared=withTimeoutOrNull(if(c.transportProvider.value=="auto")GraphiteFastPolicy.primaryBudget(GraphiteStandby.ready(context)) else 150000L){
     if(graphiteUsesAdminVpn(c.role.value,c.vpnSource.value))GraphiteAdminVpn.prepareStart(context,progress)else GraphiteServerTurn.prepareStart(context,progress)
     true
    }?:false

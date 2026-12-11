@@ -37,7 +37,7 @@ class ReconnectWiring(unittest.TestCase):
     def test_transport_stop_is_irreversible(self):
         source = (ROOT / 'go_client/session.go').read_text()
         self.assertIn('func (c *obfsDirectConn) Close() error                       { return c.relay.Close() }', source)
-        self.assertIn('stopAllocate := context.AfterFunc(ctx', source)
+        self.assertIn('stopAllocate := context.AfterFunc(ctx', (ROOT / 'go_client/turn_auto.go').read_text())
         self.assertIn('return false, fmt.Errorf("raw config not ready:', source)
         self.assertIn('return false, fmt.Errorf("config not ready:', source)
 

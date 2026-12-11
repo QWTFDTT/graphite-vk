@@ -220,11 +220,13 @@ class SettingsStore(context: Context) {
             return if (path.equals("legacy", ignoreCase = true)) "legacy" else "vkcalls"
         }
 
+        const val TURN_TRANSPORT_AUTO = "auto"
         const val TURN_TRANSPORT_UDP = "udp"
         const val TURN_TRANSPORT_TCP = "tcp"
         /** "tls" из прошлой сборки становится TCP: VK не поддерживает TURN по TLS. */
         fun normalizeTurnTransport(transport: String?): String {
             return when {
+                transport.equals(TURN_TRANSPORT_AUTO, ignoreCase = true) -> TURN_TRANSPORT_AUTO
                 transport.equals(TURN_TRANSPORT_TCP, ignoreCase = true) -> TURN_TRANSPORT_TCP
                 transport.equals("tls", ignoreCase = true) -> TURN_TRANSPORT_TCP
                 else -> TURN_TRANSPORT_UDP

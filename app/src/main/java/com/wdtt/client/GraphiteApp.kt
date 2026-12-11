@@ -213,7 +213,14 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     var startJob by remember{mutableStateOf<Job?>(null)}
     var startIssue by rememberSaveable{mutableStateOf<String?>(null)}
     var startPhase by remember{mutableStateOf("Подготовка подключения…")}
-    val turnTransport by store.turnTransport.collectAsStateWithLifecycle("tcp")
+    val connectedAt by TunnelManager.connectedSinceElapsedMs.collectAsStateWithLifecycle()
+    var elapsed by remember{mutableLongStateOf(0L)}
+    LaunchedEffect(connectedAt,running){
+        if(connectedAt==0L){elapsed=0L;return@LaunchedEffect}
+        while(isActive){elapsed=android.os.SystemClock.elapsedRealtime()-connectedAt;delay(1000)}
+    }
+    val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val profilePassword by store.connectionPassword.collectAsStateWithLifecycle("")
     var loginBusy by remember{mutableStateOf(false)}
     var loggedIn by remember{mutableStateOf(VkAuthWebViewManager.hasVkSessionCookie())}
     var callBusy by remember{mutableStateOf(false)}
@@ -222,6 +229,15 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
     val preparedCalls by cfg.preparedCalls.collectAsStateWithLifecycle()
     val assignedCalls by cfg.assignedCalls.collectAsStateWithLifecycle()
     val role by cfg.role.collectAsStateWithLifecycle()
+    val activeProvider by cfg.activeTransport.collectAsStateWithLifecycle()
+    val providerPolicy by cfg.transportProvider.collectAsStateWithLifecycle()
+    val standbyStatus by GraphiteStandby.status.collectAsStateWithLifecycle()
+    LaunchedEffect(peer,profilePassword,providerPolicy){
+        while(isActive){
+            if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)&&providerPolicy!="calls")GraphiteStandby.request(ctx)
+            delay(30000)
+        }
+    }
     val vpnSource by cfg.vpnSource.collectAsStateWithLifecycle()
     val status=when{reconnecting->"Восстановление";connecting->"Подключение";running->"VPN включён";busy->"Подготовка";else->"VPN выключен"}
     val stateColor=if(running)Color(0xFF9DE6C1) else if(connecting||reconnecting)Color(0xFFFFD38A) else Color(0xFFC6CBD3)
@@ -238,7 +254,8 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
                 Text(status,style=MaterialTheme.typography.headlineMedium,fontSize=22.sp,lineHeight=26.sp,color=stateColor,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
             Box(Modifier.fillMaxWidth().height(38.dp),contentAlignment=Alignment.Center){
-                Text(if(busy)startPhase else "",fontSize=14.sp,lineHeight=18.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(busy)Text(startPhase,fontSize=14.sp,lineHeight=18.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                else Text(GraphiteFastPolicy.clock(if(running||reconnecting)elapsed else 0L),fontSize=28.sp,fontWeight=FontWeight.Medium,fontFamily=androidx.compose.ui.text.font.FontFamily.Monospace,color=if(running)Color(0xFF9DE6C1)else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(if(peer.isBlank())"Добавьте подписку или свой сервер" else peer,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
@@ -291,15 +308,15 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
         }
         if(showDetails){
             Row(Modifier.fillMaxWidth().height(64.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                listOf("Транспорт" to "VK TURN","Потоки" to if(running)workers.toString() else "—").forEach{(label,value)->
+                listOf("Транспорт" to if(activeProvider=="teams")"TARVIS" else "VK TURN","Потоки" to if(running)workers.toString() else "—").forEach{(label,value)->
                     Surface(Modifier.weight(1f).fillMaxHeight(),shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface){
                         Column(Modifier.padding(horizontal=14.dp,vertical=8.dp)){Text(label,fontSize=12.sp,maxLines=1);Text(value,fontSize=20.sp,fontWeight=FontWeight.Bold,maxLines=1)}
                     }
                 }
             }
-            Row(Modifier.height(44.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(if(cfg.transportProvider.value=="teams")"VK Teams" else "VK TURN",fontSize=12.sp)
-                listOf("udp","tcp").forEach{value->FilterChip(enabled=!running&&!connecting&&!busy,selected=turnTransport==value,onClick={scope.launch{store.saveTurnTransport(value)}},label={Text(value.uppercase())})}
+            Column(Modifier.height(48.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                Text("UDP / TCP · автоматический подбор",fontSize=12.sp,color=Color(0xFF9DE6C1))
+                Text(standbyStatus,fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
         }
         val issue=startIssue?:error
@@ -411,7 +428,7 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
                     Spacer(Modifier.width(8.dp));Text(label,Modifier.weight(1f))
                 }
             }
-            Text("По умолчанию — обычные звонки. При сетевой ошибке подготовки или отсутствии готовых потоков — один переход на TARVIS. Ошибки сертификата, отмена и запрет доступа не обходятся. Следующее ручное подключение снова начинает со звонков.",style=MaterialTheme.typography.bodySmall)
+            Text("По умолчанию — обычные звонки, заранее подготовленный личный TARVIS — резерв. Первый канал запускается без ожидания остальных. UDP/TCP подбирается автоматически. При сетевой ошибке подготовки или отсутствии готовых потоков — один переход на TARVIS. Ошибки сертификата, отмена и запрет доступа не обходятся. Следующее ручное подключение снова начинает со звонков.",style=MaterialTheme.typography.bodySmall)
             val transportStatus by cfg.transportStatus.collectAsStateWithLifecycle()
             Text(transportStatus,style=MaterialTheme.typography.bodySmall)
             Text("Лимит: $guestChannels каналов × $allowedWorkers потоков = ${guestChannels*allowedWorkers}. Меняется администратором в карточке доступа.",style=MaterialTheme.typography.bodyMedium)

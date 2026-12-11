@@ -111,6 +111,14 @@ func WorkerGroup(
 	waitReady <-chan struct{},
 	signalReady chan<- struct{},
 ) {
+	var signalOnce sync.Once
+	signalNext := func() {
+		if signalReady != nil {
+			signalOnce.Do(func() { close(signalReady) })
+		}
+	}
+	defer signalNext() // Failed optional groups must not strand all later groups.
+
 	// Каскадный запуск: ждем свою очередь
 	if waitReady != nil {
 		log.Printf("[ГРУППА #%d] Ожидание сигнала от предыдущей группы...", groupID)
@@ -195,7 +203,7 @@ func WorkerGroup(
 		go func() {
 			delayMs := 500 + rand.Intn(250)
 			time.Sleep(time.Duration(delayMs) * time.Millisecond)
-			close(signalReady)
+			signalNext()
 			log.Printf("[ГРУППА #%d] Успешный старт! Передача эстафеты следующей группе...", groupID)
 		}()
 	}
