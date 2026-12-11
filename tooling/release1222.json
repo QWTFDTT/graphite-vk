@@ -1,0 +1,54 @@
+{
+  "version": "1.2.22",
+  "versionCode": 26,
+  "package": "net.graphite.vk",
+  "base_commit": "9ed859d6f0a6b7b531760114a738a9d7e2aea720",
+  "certificate_sha256": "4b3f9785e3be8908a0b29bd90810b5cdd1d4ff23431cd90cbde73cb0c141712c",
+  "artifacts": [
+    {
+      "name": "Graphite-1.2.22-arm64-v8a.apk",
+      "bytes": 29612158,
+      "sha256": "dc96a9ae3288f4d23526633bdd9f39da1aeb941577d75ef7e9d832255b419c7c"
+    },
+    {
+      "name": "Graphite-1.2.22-armeabi-v7a.apk",
+      "bytes": 30174777,
+      "sha256": "79a03da8fba88315e27d706d53df19c96d82065ffd46d579e1f6e4de2e137056"
+    },
+    {
+      "name": "Graphite-1.2.22-x86_64.apk",
+      "bytes": 30324635,
+      "sha256": "0497421c94fd8279abf910ab87f50b8c108774d0a764741ae565603af5e18580"
+    },
+    {
+      "name": "Graphite-1.2.22-universal.apk",
+      "bytes": 46182532,
+      "sha256": "96b7290c9b475036215490a57a00b07069a2d8e7f9348668ed99367c358c0bf4"
+    }
+  ],
+  "jvm_tests": 200,
+  "jvm_failures": 0,
+  "python_tests": 188,
+  "go_race_tests_passed": true,
+  "server_race_tests_passed": true,
+  "server": {
+    "revision": "1.2.8",
+    "sha256": {
+      "server": "e0cd14933478aea2a6542f5299dbce5065ab642616530c218e613489673e9b43",
+      "server-arm64": "dea098503f0c9d0f56bcc2d6a3dddb0b6c7382bdb51ac273161108fb30ce4e67"
+    }
+  },
+  "device_validation": "not_performed",
+  "ui_visual_validation": "not_performed",
+  "production_vpn_restarted": false,
+  "changes": [
+    "first-channel startup",
+    "per-profile standby",
+    "sequential TURN UDP/TCP auto",
+    "monotonic session clock",
+    "hash-scoped credential replies"
+  ],
+  "runtime_source_commit": "739fe374ba688999d221e33d3d6eab1fb004ad41",
+  "github_ci_passed": true,
+  "github_ci_run": "https://github.com/QWTFDTT/graphite-vk/actions/runs/48873511354"
+}
