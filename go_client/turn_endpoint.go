@@ -27,7 +27,9 @@ const (
 )
 
 func normalizeTurnTransport(s string) string {
- if strings.EqualFold(strings.TrimSpace(s), "auto") { return "auto" }
+	if strings.EqualFold(strings.TrimSpace(s), "auto") {
+		return "auto"
+	}
 	if strings.EqualFold(strings.TrimSpace(s), turnTransportTCP) {
 		return turnTransportTCP
 	}

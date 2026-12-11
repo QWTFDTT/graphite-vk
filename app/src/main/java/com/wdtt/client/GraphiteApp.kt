@@ -148,7 +148,7 @@ private fun GraphiteRoot(store:SettingsStore) {
                     }
                     LogsTab()
                 }
-                      }
+            }
         }
     }
 }
@@ -263,7 +263,7 @@ private fun TunnelPage(store:SettingsStore,onSetup:()->Unit) {
             .background(Brush.radialGradient(listOf(Color.White.copy(alpha=if(running).09f else .035f),Color.Transparent)),CircleShape)) {
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(if(running)Color(0xFF64D7A2)else Color(0xFF30333B),radius=size.minDimension*.49f,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                drawCircle(Brush.linearGradient(listOf(Color(0xFF363A43),Color(0xFFDADEE5),Color(0xFF363A43)),start=Offset(size.width*shi                drawCircle(Brush.linearGradient(listOf(Color(0xFF363A43),Color(0xFFDADEE5),Color(0xFF363A43)),start=Offset(size.width*shine,0f),end=Offset(size.width,size.height)),radius=size.minDimension*.42f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                drawCircle(Brush.linearGradient(listOf(Color(0xFF363A43),Color(0xFFDADEE5),Color(0xFF363A43)),start=Offset(size.width*shine,0f),end=Offset(size.width,size.height)),radius=size.minDimension*.42f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
             }
             Box(Modifier.size(powerSize*.72f).clip(CircleShape).background(Brush.linearGradient(if(running)listOf(Color(0xFF5D8D79),Color(0xFF254A3A),Color(0xFF142B22))else listOf(Color(0xFF464B55),Color(0xFF25282F),Color(0xFF14161B))))
                 .border(1.dp,Color(0xFF555B65),CircleShape).clickable(role=Role.Button) {
@@ -360,7 +360,7 @@ private fun RoutingPage(store:SettingsStore) {
     var saving by remember{mutableStateOf(false)};var loadError by remember{mutableStateOf<String?>(null)}
     var apps by remember{mutableStateOf<List<GraphiteAppItem>>(emptyList())};var loading by remember{mutableStateOf(true)}
     val enabled=!saving&&!loading&&!connecting&&!reconnecting
-    fun change(action:suspend()->Unit){scope.launch{saving=true;loadError=null;try{routingMutex.withLock{action()};pending=running}catch(e:CancellationException){throw e}catch(e:Exception){loadError=e.message?:"Не удалось сохранить маршрут"}finally{saving=false}}}    fun change(action:suspend()->Unit){scope.launch{saving=true;loadError=null;try{routingMutex.withLock{action()};pending=running}catch(e:CancellationException){throw e}catch(e:Exception){loadError=e.message?:"Не удалось сохранить маршрут"}finally{saving=false}}}
+    fun change(action:suspend()->Unit){scope.launch{saving=true;loadError=null;try{routingMutex.withLock{action()};pending=running}catch(e:CancellationException){throw e}catch(e:Exception){loadError=e.message?:"Не удалось сохранить маршрут"}finally{saving=false}}}
     LaunchedEffect(Unit){
         try{store.migrateAutomaticAppRouting();apps=withContext(Dispatchers.IO){ctx.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
             .filter{it.packageName!=ctx.packageName}.mapNotNull{a->runCatching{GraphiteAppItem(a.loadLabel(ctx.packageManager).toString(),a.packageName,a.loadIcon(ctx.packageManager).toBitmap(96,96).asImageBitmap(),a.flags and ApplicationInfo.FLAG_SYSTEM!=0)}.getOrNull()}.sortedBy{it.name.lowercase()}}}
@@ -430,7 +430,7 @@ private fun SettingsPage(store:SettingsStore,onLogs:()->Unit,onSetup:()->Unit) {
             }
             Text("По умолчанию — обычные звонки, заранее подготовленный личный TARVIS — резерв. Первый канал запускается без ожидания остальных. UDP/TCP подбирается автоматически. При сетевой ошибке подготовки или отсутствии готовых потоков — один переход на TARVIS. Ошибки сертификата, отмена и запрет доступа не обходятся. Следующее ручное подключение снова начинает со звонков.",style=MaterialTheme.typography.bodySmall)
             val transportStatus by cfg.transportStatus.collectAsStateWithLifecycle()
-                     Text(transportStatus,style=MaterialTheme.typography.bodySmall)
+            Text(transportStatus,style=MaterialTheme.typography.bodySmall)
             Text("Лимит: $guestChannels каналов × $allowedWorkers потоков = ${guestChannels*allowedWorkers}. Меняется администратором в карточке доступа.",style=MaterialTheme.typography.bodyMedium)
             Text(limitSync,style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!running&&!connecting&&!syncingLimits,onClick={syncingLimits=true;scope.launch{try{GraphiteGuestLimits.refresh(ctx)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){Toast.makeText(ctx,e.message?:"Не удалось обновить лимиты",Toast.LENGTH_LONG).show()}finally{syncingLimits=false}}}){Text(if(syncingLimits)"Проверка…" else "Обновить лимиты из админки")}

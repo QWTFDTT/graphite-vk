@@ -190,12 +190,14 @@ func RunSession(
 	var firstWireWrite uint32
 	var firstWireRead uint32
 
-	tc, relay, turnConnCloser, target, err := allocateTURN(ctx,tp,peer,creds,sessionID,allocateGate)
- if err!=nil{return false,err}
- defer turnConnCloser.Close()
- defer tc.Close()
- defer relay.Close()
- log.Printf("[СЕССИЯ #%d] TURN %s (%s)",sessionID,strings.ToUpper(target.Transport),target.Addr)
+	tc, relay, turnConnCloser, target, err := allocateTURN(ctx, tp, peer, creds, sessionID, allocateGate)
+	if err != nil {
+		return false, err
+	}
+	defer turnConnCloser.Close()
+	defer tc.Close()
+	defer relay.Close()
+	log.Printf("[СЕССИЯ #%d] TURN %s (%s)", sessionID, strings.ToUpper(target.Transport), target.Addr)
 
 	// Reset error count on successful allocation
 	getStreamCache(creds.CacheStreamID).errorCount.Store(0)
@@ -493,7 +495,7 @@ func RunSession(
 			if !ok {
 				return
 			}
-			// 3с, не sessionReadT			// 3с, не sessionReadTimeout (30 мин). Запись пишет в
+			// 3с, не sessionReadTimeout (30 мин). Запись пишет в
 			// UDP-сокет к TURN relay, а не читает долгоживущее соединение;
 			// 30-минутный дедлайн означал, что зависшая запись (переполненный
 			// сокет-буфер ОС, плохая сеть) держала бы Writer колом полчаса,
@@ -604,11 +606,13 @@ func RunPing(
 ) (int64, error) {
 	startPing := time.Now()
 
- tc,relay,turnConnCloser,_,err:=allocateTURN(ctx,tp,peer,creds,0,nil)
- if err!=nil{return 0,err}
- defer turnConnCloser.Close()
- defer tc.Close()
- defer relay.Close()
+	tc, relay, turnConnCloser, _, err := allocateTURN(ctx, tp, peer, creds, 0, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer turnConnCloser.Close()
+	defer tc.Close()
+	defer relay.Close()
 
 	pipeA, pipeB := connutil.AsyncPacketPipe()
 	defer pipeA.Close()

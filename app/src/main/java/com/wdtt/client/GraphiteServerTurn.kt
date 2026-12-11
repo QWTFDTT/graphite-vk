@@ -115,7 +115,7 @@ object GraphiteServerTurn {
     }
     private suspend fun prepareLocalAdminLocked(context:Context,server:ManagedServer,onProgress:(String)->Unit,allowInteractive:Boolean){
         val cfg=GraphiteConfig.get(context);val store=SettingsStore(context)
-        val link=cfg.subscr        val link=cfg.subscription.value;val uri=Uri.parse(link)
+        val link=cfg.subscription.value;val uri=Uri.parse(link)
         val pin=Uri.parse("https://local.invalid/?"+uri.encodedFragment.orEmpty()).getQueryParameter("pin").orEmpty()
         val peer=Uri.parse("https://"+store.peer.first())
         val hashes=store.vkHashes.first().split(',').map{stripVkUrlStatic(it.trim())}.filter{it.matches(Regex("[A-Za-z0-9_-]{16,1024}"))}.distinct()
@@ -213,7 +213,7 @@ object GraphiteServerTurn {
                 return@withLock mapOf(alias to allocation.creds)
             }
             val link=activeCfg.subscription.value
-            if(!force&&cachedLink==link&&System.currentTimeMillis()+            if(!force&&cachedLink==link&&System.currentTimeMillis()+15000<cachedUntil){
+            if(!force&&cachedLink==link&&System.currentTimeMillis()+15000<cachedUntil){
                 val found=cached.filterKeys{it in hashes}
                 if(found.size==hashes.distinct().size)return@withLock found
             }
@@ -327,6 +327,6 @@ object GraphiteAdminVpn {
                 if(e.message.orEmpty().contains("подтвердить вход VK",ignoreCase=true)||e.message.orEmpty().contains("VK_ADMIN_LOGIN_REQUIRED")||e.message.orEmpty().contains("VK_REAUTH_REQUIRED"))throw GraphiteCallUnavailable("Вход VK на сервере недоступен")
                 throw e
             }
-        } else GraphiteBootstrapPolicy.networkFallback(primary={primary()},reserve={GraphiteServerTurn.prepareLocalAdmin(contex        } else GraphiteBootstrapPolicy.networkFallback(primary={primary()},reserve={GraphiteServerTurn.prepareLocalAdmin(context,server,onProgress)})
+        } else GraphiteBootstrapPolicy.networkFallback(primary={primary()},reserve={GraphiteServerTurn.prepareLocalAdmin(context,server,onProgress)})
     }
 }
